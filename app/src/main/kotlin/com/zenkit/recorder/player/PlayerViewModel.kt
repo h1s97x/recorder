@@ -1,0 +1,156 @@
+package com.zenkit.recorder.player
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.zenkit.recorder.data.AudioPlayer
+import com.zenkit.recorder.domain.recording.PlaybackMath
+import com.zenkit.recorder.domain.recording.PlaybackSpeed
+import com.zenkit.recorder.domain.recording.Recording
+import com.zenkit.recorder.domain.recording.RecordingRepository
+import com.zenkit.recorder.domain.recording.RenameResult
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+data class PlayerUiState(
+    val recording: Recording? = null,
+    val isPlaying: Boolean = false,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val speed: PlaybackSpeed = PlaybackSpeed.X1,
+    val completed: Boolean = false,
+    val loadFailed: Boolean = false,
+)
+
+/** Playback screen state holder: play/pause, seek, speed, rename and delete for one recording. */
+class PlayerViewModel(
+    private val repository: RecordingRepository,
+    private val player: AudioPlayer,
+    private val autoPlay: Boolean = true,
+) : ViewModel() {
+
+    private val _state = MutableStateFlow(PlayerUiState())
+    val state: StateFlow<PlayerUiState> = _state.asStateFlow()
+
+    private var tickerJob: Job? = null
+
+    init {
+        player.onCompletion = { onPlaybackCompleted() }
+    }
+
+    fun open(recording: Recording) {
+        tickerJob?.cancel()
+        tickerJob = null
+        player.release()
+        _state.value = PlayerUiState(recording = recording, durationMs = recording.durationMs)
+        try {
+            player.load(recording.filePath)
+        } catch (_: Throwable) {
+            _state.update { it.copy(loadFailed = true) }
+            return
+        }
+        val playerDuration = player.durationMs()
+        val duration = if (playerDuration > 0L) playerDuration else recording.durationMs.coerceAtLeast(0L)
+        player.setSpeed(PlaybackSpeed.X1.rate)
+        _state.update { it.copy(durationMs = duration, speed = PlaybackSpeed.X1) }
+        if (autoPlay) startPlayback()
+        startTicker()
+    }
+
+    fun togglePlay() {
+        val current = _state.value
+        if (current.recording == null || current.loadFailed) return
+        if (current.isPlaying) {
+            player.pause()
+            _state.update { it.copy(isPlaying = false) }
+            return
+        }
+        if (current.completed || (current.durationMs > 0L && current.positionMs >= current.durationMs)) {
+            player.seekTo(0L)
+            _state.update { it.copy(positionMs = 0L, completed = false) }
+        }
+        startPlayback()
+    }
+
+    fun pause() {
+        if (!_state.value.isPlaying) return
+        player.pause()
+        _state.update { it.copy(isPlaying = false) }
+    }
+
+    fun seekTo(positionMs: Long) {
+        val current = _state.value
+        if (current.recording == null || current.loadFailed) return
+        val target = PlaybackMath.clampPosition(positionMs, current.durationMs)
+        player.seekTo(target)
+        _state.update { it.copy(positionMs = target, completed = false) }
+    }
+
+    fun cycleSpeed() {
+        val current = _state.value
+        if (current.recording == null || current.loadFailed) return
+        val next = current.speed.next()
+        player.setSpeed(next.rate)
+        _state.update { it.copy(speed = next) }
+    }
+
+    suspend fun rename(newTitle: String): RenameResult {
+        val current = _state.value.recording ?: return RenameResult.NotFound
+        val result = repository.rename(current.fileName, newTitle)
+        if (result is RenameResult.Success) {
+            _state.update { it.copy(recording = result.recording) }
+        }
+        return result
+    }
+
+    suspend fun deleteCurrent(): Boolean {
+        val current = _state.value.recording ?: return false
+        val deleted = repository.delete(current.fileName)
+        if (deleted) close()
+        return deleted
+    }
+
+    fun close() {
+        tickerJob?.cancel()
+        tickerJob = null
+        player.release()
+        _state.value = PlayerUiState()
+    }
+
+    private fun startPlayback() {
+        player.play()
+        _state.update { it.copy(isPlaying = true, completed = false) }
+    }
+
+    private fun onPlaybackCompleted() {
+        _state.update { it.copy(isPlaying = false, positionMs = it.durationMs, completed = true) }
+    }
+
+    private fun startTicker() {
+        tickerJob?.cancel()
+        tickerJob = viewModelScope.launch {
+            while (isActive) {
+                delay(POLL_INTERVAL_MS)
+                val current = _state.value
+                if (current.recording != null && current.isPlaying) {
+                    val position = PlaybackMath.clampPosition(player.currentPositionMs(), current.durationMs)
+                    _state.update { it.copy(positionMs = position) }
+                }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        close()
+        super.onCleared()
+    }
+
+    companion object {
+        const val POLL_INTERVAL_MS = 100L
+    }
+}

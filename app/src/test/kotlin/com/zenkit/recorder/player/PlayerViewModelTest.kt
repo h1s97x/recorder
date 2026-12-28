@@ -1,0 +1,394 @@
+package com.zenkit.recorder.player
+
+import com.zenkit.recorder.data.AudioPlayer
+import com.zenkit.recorder.domain.recording.NameError
+import com.zenkit.recorder.domain.recording.PlaybackSpeed
+import com.zenkit.recorder.domain.recording.Recording
+import com.zenkit.recorder.domain.recording.RecordingDraft
+import com.zenkit.recorder.domain.recording.RecordingRepository
+import com.zenkit.recorder.domain.recording.RenameResult
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class PlayerViewModelTest {
+
+    private val dispatcher = StandardTestDispatcher()
+
+    private class FakeAudioPlayer : AudioPlayer {
+        override var onCompletion: (() -> Unit)? = null
+        var loadError: Throwable? = null
+        var loadedPath: String? = null
+        var playing = false
+        var position = 0L
+        var duration = 10_000L
+        var currentSpeed = 1.0f
+        val seekCalls = mutableListOf<Long>()
+        val speedCalls = mutableListOf<Float>()
+        var releaseCount = 0
+
+        override fun load(path: String) {
+            loadError?.let { throw it }
+            loadedPath = path
+        }
+
+        override fun play() {
+            playing = true
+        }
+
+        override fun pause() {
+            playing = false
+        }
+
+        override fun seekTo(positionMs: Long) {
+            position = positionMs
+            seekCalls += positionMs
+        }
+
+        override fun setSpeed(rate: Float) {
+            currentSpeed = rate
+            speedCalls += rate
+        }
+
+        override fun currentPositionMs(): Long = position
+
+        override fun durationMs(): Long = duration
+
+        override fun release() {
+            releaseCount++
+            playing = false
+        }
+
+        fun complete() {
+            playing = false
+            onCompletion?.invoke()
+        }
+    }
+
+    private class FakeRepository(private val recording: Recording) : RecordingRepository {
+        var renameResult: RenameResult? = null
+        var deleteResult = true
+
+        override suspend fun loadAll(): List<Recording> = listOf(recording)
+
+        override fun createDraft(timestampMillis: Long): RecordingDraft = error("not used")
+
+        override suspend fun rename(fileName: String, newTitle: String): RenameResult =
+            renameResult ?: RenameResult.Success(recording.copy(title = newTitle.trim(), fileName = "${newTitle.trim()}.m4a"))
+
+        override suspend fun delete(fileName: String): Boolean = deleteResult
+    }
+
+    private val recording = Recording(
+        fileName = "会议.m4a",
+        title = "会议",
+        durationMs = 8_000L,
+        sizeBytes = 64_000L,
+        createdAtMillis = 1_700_000_000_000L,
+        filePath = "/tmp/会议.m4a",
+    )
+
+    @BeforeTest
+    fun setUp() {
+        Dispatchers.setMain(dispatcher)
+    }
+
+    @AfterTest
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun open_loadsAndAutoPlays() = runTest(dispatcher) {
+        val fake = FakeAudioPlayer().apply { duration = 12_345L }
+        val viewModel = PlayerViewModel(FakeRepository(recording), fake)
+        assertNull(viewModel.state.value.recording)
+
+        viewModel.open(recording)
+
+        val state = viewModel.state.value
+        assertEquals(recording, state.recording)
+        assertEquals("/tmp/会议.m4a", fake.loadedPath)
+        assertEquals(12_345L, state.durationMs, "prefers player-reported duration")
+        assertTrue(state.isPlaying)
+        assertTrue(fake.playing)
+        assertEquals(PlaybackSpeed.X1, state.speed)
+        assertEquals(1.0f, fake.currentSpeed)
+        viewModel.close()
+    }
+
+    @Test
+    fun open_fallsBackToStoredDurationWhenPlayerReportsNothing() = runTest(dispatcher) {
+        val fake = FakeAudioPlayer().apply { duration = 0L }
+        val viewModel = PlayerViewModel(FakeRepository(recording), fake)
+
+        viewModel.open(recording)
+
+        assertEquals(8_000L, viewModel.state.value.durationMs)
+        viewModel.close()
+    }
+
+    @Test
+    fun open_loadFailureSetsLoadFailedAndSkipsPlayback() = runTest(dispatcher) {
+        val fake = FakeAudioPlayer().apply { loadError = IllegalStateException("bad file") }
+        val viewModel = PlayerViewModel(FakeRepository(recording), fake)
+
+        viewModel.open(recording)
+
+        val state = viewModel.state.value
+        assertEquals(recording, state.recording)
+        assertTrue(state.loadFailed)
+        assertFalse(state.isPlaying)
+        assertEquals(8_000L, state.durationMs)
+        assertFalse(fake.playing)
+
+        viewModel.togglePlay()
+        assertFalse(viewModel.state.value.isPlaying)
+        viewModel.close()
+    }
+
+    @Test
+    fun togglePlay_pausesAndResumes() = runTest(dispatcher) {
+        val fake = FakeAudioPlayer()
+        val viewModel = PlayerViewModel(FakeRepository(recording), fake)
+        viewModel.open(recording)
+
+        viewModel.togglePlay()
+        assertFalse(viewModel.state.value.isPlaying)
+        assertFalse(fake.playing)
+
+        viewModel.togglePlay()
+        assertTrue(viewModel.state.value.isPlaying)
+        assertTrue(fake.playing)
+        viewModel.close()
+    }
+
+    @Test
+    fun pause_whenAlreadyPausedIsNoOp() = runTest(dispatcher) {
+        val fake = FakeAudioPlayer()
+        val viewModel = PlayerViewModel(FakeRepository(recording), fake)
+        viewModel.open(recording)
+        viewModel.pause()
+        viewModel.pause()
+        assertFalse(viewModel.state.value.isPlaying)
+        assertFalse(fake.playing)
+        viewModel.close()
+    }
+
+    @Test
+    fun seekTo_clampsAndForwardsToPlayer() = runTest(dispatcher) {
+        val fake = FakeAudioPlayer().apply { duration = 10_000L }
+        val viewModel = PlayerViewModel(FakeRepository(recording), fake)
+        viewModel.open(recording)
+
+        viewModel.seekTo(4_000L)
+        assertEquals(4_000L, viewModel.state.value.positionMs)
+        assertEquals(4_000L, fake.position)
+
+        viewModel.seekTo(-50L)
+        assertEquals(0L, viewModel.state.value.positionMs)
+
+        viewModel.seekTo(99_999L)
+        assertEquals(10_000L, viewModel.state.value.positionMs)
+        assertEquals(10_000L, fake.position)
+        viewModel.close()
+    }
+
+    @Test
+    fun cycleSpeed_rotatesAndUpdatesPlayerRate() = runTest(dispatcher) {
+        val fake = FakeAudioPlayer()
+        val viewModel = PlayerViewModel(FakeRepository(recording), fake)
+        viewModel.open(recording)
+
+        viewModel.cycleSpeed()
+        assertEquals(PlaybackSpeed.X1_5, viewModel.state.value.speed)
+        assertEquals(1.5f, fake.currentSpeed)
+
+        viewModel.cycleSpeed()
+        assertEquals(PlaybackSpeed.X2, viewModel.state.value.speed)
+        assertEquals(2.0f, fake.currentSpeed)
+
+        viewModel.cycleSpeed()
+        assertEquals(PlaybackSpeed.X0_5, viewModel.state.value.speed)
+        assertEquals(0.5f, fake.currentSpeed)
+
+        viewModel.cycleSpeed()
+        assertEquals(PlaybackSpeed.X1, viewModel.state.value.speed)
+        assertEquals(1.0f, fake.currentSpeed)
+        viewModel.close()
+    }
+
+    @Test
+    fun ticker_updatesPositionWhilePlayingOnly() = runTest(dispatcher) {
+        val fake = FakeAudioPlayer().apply { duration = 10_000L }
+        val viewModel = PlayerViewModel(FakeRepository(recording), fake)
+        viewModel.open(recording)
+
+        fake.position = 1_500L
+        advanceTimeBy(250)
+        runCurrent()
+        assertEquals(1_500L, viewModel.state.value.positionMs)
+
+        viewModel.pause()
+        fake.position = 7_000L
+        advanceTimeBy(350)
+        runCurrent()
+        assertEquals(1_500L, viewModel.state.value.positionMs, "must not poll while paused")
+        viewModel.close()
+    }
+
+    @Test
+    fun completion_marksCompletedAndReplayRestartsFromZero() = runTest(dispatcher) {
+        val fake = FakeAudioPlayer().apply { duration = 6_000L }
+        val viewModel = PlayerViewModel(FakeRepository(recording), fake)
+        viewModel.open(recording)
+
+        fake.complete()
+
+        val completed = viewModel.state.value
+        assertFalse(completed.isPlaying)
+        assertTrue(completed.completed)
+        assertEquals(6_000L, completed.positionMs)
+
+        viewModel.togglePlay()
+
+        val replayed = viewModel.state.value
+        assertTrue(replayed.isPlaying)
+        assertFalse(replayed.completed)
+        assertEquals(0L, replayed.positionMs)
+        assertEquals(listOf(0L), fake.seekCalls)
+        assertTrue(fake.playing)
+        viewModel.close()
+    }
+
+    @Test
+    fun togglePlay_atEndWithoutCompletionCallbackRestarts() = runTest(dispatcher) {
+        val fake = FakeAudioPlayer().apply { duration = 6_000L }
+        val viewModel = PlayerViewModel(FakeRepository(recording), fake)
+        viewModel.open(recording)
+        viewModel.seekTo(6_000L)
+        viewModel.togglePlay() // pause
+        viewModel.togglePlay() // position at end -> restart
+
+        assertEquals(0L, viewModel.state.value.positionMs)
+        assertTrue(viewModel.state.value.isPlaying)
+        assertTrue(fake.playing)
+        viewModel.close()
+    }
+
+    @Test
+    fun rename_successUpdatesCurrentRecording() = runTest(dispatcher) {
+        val viewModel = PlayerViewModel(FakeRepository(recording), FakeAudioPlayer())
+        viewModel.open(recording)
+
+        val result = viewModel.rename("  新会议  ")
+
+        val success = assertIs<RenameResult.Success>(result)
+        assertEquals("新会议", success.recording.title)
+        assertEquals("新会议", viewModel.state.value.recording?.title)
+        assertEquals("新会议.m4a", viewModel.state.value.recording?.fileName)
+        viewModel.close()
+    }
+
+    @Test
+    fun rename_invalidKeepsCurrentRecording() = runTest(dispatcher) {
+        val repo = FakeRepository(recording).apply {
+            renameResult = RenameResult.Invalid(NameError.ILLEGAL_CHARACTER)
+        }
+        val viewModel = PlayerViewModel(repo, FakeAudioPlayer())
+        viewModel.open(recording)
+
+        val result = viewModel.rename("a/b")
+
+        assertEquals(RenameResult.Invalid(NameError.ILLEGAL_CHARACTER), result)
+        assertEquals("会议", viewModel.state.value.recording?.title)
+        viewModel.close()
+    }
+
+    @Test
+    fun rename_withoutRecordingReturnsNotFound() = runTest(dispatcher) {
+        val viewModel = PlayerViewModel(FakeRepository(recording), FakeAudioPlayer())
+        assertEquals(RenameResult.NotFound, viewModel.rename("x"))
+    }
+
+    @Test
+    fun deleteCurrent_successClosesPlayer() = runTest(dispatcher) {
+        val fake = FakeAudioPlayer()
+        val viewModel = PlayerViewModel(FakeRepository(recording), fake)
+        viewModel.open(recording)
+        val releasesBefore = fake.releaseCount
+
+        val deleted = viewModel.deleteCurrent()
+
+        assertTrue(deleted)
+        assertNull(viewModel.state.value.recording)
+        assertFalse(viewModel.state.value.isPlaying)
+        assertEquals(releasesBefore + 1, fake.releaseCount)
+    }
+
+    @Test
+    fun deleteCurrent_failureKeepsPlayerOpen() = runTest(dispatcher) {
+        val repo = FakeRepository(recording).apply { deleteResult = false }
+        val fake = FakeAudioPlayer()
+        val viewModel = PlayerViewModel(repo, fake)
+        viewModel.open(recording)
+
+        val deleted = viewModel.deleteCurrent()
+
+        assertFalse(deleted)
+        assertEquals(recording, viewModel.state.value.recording)
+        viewModel.close()
+    }
+
+    @Test
+    fun deleteCurrent_withoutRecordingReturnsFalse() = runTest(dispatcher) {
+        val viewModel = PlayerViewModel(FakeRepository(recording), FakeAudioPlayer())
+        assertFalse(viewModel.deleteCurrent())
+    }
+
+    @Test
+    fun open_secondRecordingReplacesState() = runTest(dispatcher) {
+        val fake = FakeAudioPlayer()
+        val viewModel = PlayerViewModel(FakeRepository(recording), fake)
+        viewModel.open(recording)
+        viewModel.seekTo(3_000L)
+        val releasesBefore = fake.releaseCount
+
+        val other = recording.copy(fileName = "备忘.m4a", title = "备忘", filePath = "/tmp/备忘.m4a")
+        viewModel.open(other)
+
+        assertEquals("备忘", viewModel.state.value.recording?.title)
+        assertEquals(0L, viewModel.state.value.positionMs)
+        assertEquals(PlaybackSpeed.X1, viewModel.state.value.speed)
+        assertEquals(releasesBefore + 1, fake.releaseCount)
+        assertEquals("/tmp/备忘.m4a", fake.loadedPath)
+        viewModel.close()
+    }
+
+    @Test
+    fun close_releasesPlayerAndResetsState() = runTest(dispatcher) {
+        val fake = FakeAudioPlayer()
+        val viewModel = PlayerViewModel(FakeRepository(recording), fake)
+        viewModel.open(recording)
+
+        viewModel.close()
+
+        assertEquals(PlayerUiState(), viewModel.state.value)
+        assertTrue(fake.releaseCount >= 1)
+        assertFalse(fake.playing)
+    }
+}
