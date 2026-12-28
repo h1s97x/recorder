@@ -1,0 +1,85 @@
+package com.zenkit.recorder.domain.recording
+
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class RecordingFormatterTest {
+
+    private val zone = ZoneId.of("Asia/Shanghai")
+
+    private fun millis(year: Int, month: Int, day: Int, hour: Int, minute: Int, second: Int = 0): Long =
+        ZonedDateTime.of(year, month, day, hour, minute, second, 0, zone).toInstant().toEpochMilli()
+
+    @Test
+    fun formatDuration_zeroAndSubSecond() {
+        assertEquals("00:00", RecordingFormatter.formatDuration(0L))
+        assertEquals("00:00", RecordingFormatter.formatDuration(999L))
+        assertEquals("00:00", RecordingFormatter.formatDuration(-500L))
+    }
+
+    @Test
+    fun formatDuration_minutesAndSeconds() {
+        assertEquals("00:01", RecordingFormatter.formatDuration(1_000L))
+        assertEquals("01:01", RecordingFormatter.formatDuration(61_000L))
+        assertEquals("00:59", RecordingFormatter.formatDuration(59_999L))
+        assertEquals("59:59", RecordingFormatter.formatDuration(3_599_000L))
+    }
+
+    @Test
+    fun formatDuration_hoursUseLongForm() {
+        assertEquals("1:00:00", RecordingFormatter.formatDuration(3_600_000L))
+        assertEquals("1:01:01", RecordingFormatter.formatDuration(3_661_000L))
+        assertEquals("10:00:00", RecordingFormatter.formatDuration(36_000_000L))
+    }
+
+    @Test
+    fun formatSize_bytes() {
+        assertEquals("0 B", RecordingFormatter.formatSize(0L))
+        assertEquals("512 B", RecordingFormatter.formatSize(512L))
+        assertEquals("1023 B", RecordingFormatter.formatSize(1023L))
+        assertEquals("0 B", RecordingFormatter.formatSize(-10L))
+    }
+
+    @Test
+    fun formatSize_binaryUnits() {
+        assertEquals("1.0 KB", RecordingFormatter.formatSize(1024L))
+        assertEquals("1.5 KB", RecordingFormatter.formatSize(1536L))
+        assertEquals("1.0 MB", RecordingFormatter.formatSize(1024L * 1024L))
+        assertEquals("3.4 MB", RecordingFormatter.formatSize(3_565_158L))
+        assertEquals("1.0 GB", RecordingFormatter.formatSize(1024L * 1024L * 1024L))
+        assertEquals("2.5 GB", RecordingFormatter.formatSize(2_684_354_560L))
+    }
+
+    @Test
+    fun formatDate_today() {
+        val now = millis(2026, 12, 28, 16, 30)
+        assertEquals("今天 09:05", RecordingFormatter.formatDate(millis(2026, 12, 28, 9, 5), now, zone))
+        assertEquals("今天 16:30", RecordingFormatter.formatDate(now, now, zone))
+    }
+
+    @Test
+    fun formatDate_yesterdayAcrossMidnight() {
+        val now = millis(2026, 12, 28, 0, 10)
+        assertEquals("昨天 23:59", RecordingFormatter.formatDate(millis(2026, 12, 27, 23, 59), now, zone))
+    }
+
+    @Test
+    fun formatDate_earlierThisYear() {
+        val now = millis(2026, 12, 28, 16, 30)
+        assertEquals("3月5日 08:07", RecordingFormatter.formatDate(millis(2026, 3, 5, 8, 7), now, zone))
+    }
+
+    @Test
+    fun formatDate_previousYearIncludesYear() {
+        val now = millis(2026, 1, 2, 12, 0)
+        assertEquals("2025年12月31日 12:00", RecordingFormatter.formatDate(millis(2025, 12, 31, 12, 0), now, zone))
+    }
+
+    @Test
+    fun formatDate_futureTimestampStillFormatsAsMonthDay() {
+        val now = millis(2026, 12, 28, 16, 30)
+        assertEquals("12月29日 08:00", RecordingFormatter.formatDate(millis(2026, 12, 29, 8, 0), now, zone))
+    }
+}

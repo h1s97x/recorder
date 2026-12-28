@@ -1,0 +1,31 @@
+package com.zenkit.recorder.domain.recording
+
+/** Playback speed options, cycled by the player's speed button. */
+enum class PlaybackSpeed(val rate: Float, val label: String) {
+    X0_5(0.5f, "0.5×"),
+    X1(1.0f, "1.0×"),
+    X1_5(1.5f, "1.5×"),
+    X2(2.0f, "2.0×");
+
+    fun next(): PlaybackSpeed {
+        val all = entries
+        return all[(ordinal + 1) % all.size]
+    }
+}
+
+object PlaybackMath {
+    fun clampPosition(positionMs: Long, durationMs: Long): Long {
+        val max = durationMs.coerceAtLeast(0L)
+        return positionMs.coerceIn(0L, max)
+    }
+
+    fun progress(positionMs: Long, durationMs: Long): Float {
+        if (durationMs <= 0L) return 0f
+        return (clampPosition(positionMs, durationMs).toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    }
+
+    fun positionForProgress(progress: Float, durationMs: Long): Long {
+        if (durationMs <= 0L) return 0L
+        return (progress.coerceIn(0f, 1f) * durationMs.toFloat()).toLong().coerceIn(0L, durationMs)
+    }
+}
