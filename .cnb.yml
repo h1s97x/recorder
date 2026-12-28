@@ -1,0 +1,22 @@
+main:
+  push:
+    - name: recorder-skeleton-check
+      docker:
+        image: ubuntu:24.04
+      stages:
+        - name: verify-scaffold
+          script: |
+            test -f settings.gradle.kts
+            test -f app/build.gradle.kts
+            test -f docs/DECISION.md
+            echo "ZenKit Recorder skeleton OK. Android SDK build runs locally."
+  pull_request:
+    - name: recorder-pr-skeleton-check
+      docker:
+        image: ubuntu:24.04
+      stages:
+        - name: verify-scaffold
+          script: |
+            test -f settings.gradle.kts
+            test -f app/build.gradle.kts
+            echo "ZenKit Recorder PR skeleton OK."
