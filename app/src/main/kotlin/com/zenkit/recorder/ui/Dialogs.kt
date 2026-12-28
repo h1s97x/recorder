@@ -1,23 +1,73 @@
 package com.zenkit.recorder.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import com.zenkit.recorder.R
 import com.zenkit.recorder.domain.recording.NameError
 import com.zenkit.recorder.domain.recording.RecordingNaming
 import com.zenkit.recorder.domain.recording.RenameResult
+import com.zenkit.recorder.ui.theme.RecorderLargeShape
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -30,6 +80,109 @@ fun nameErrorText(error: NameError): String = stringResource(
     },
 )
 
+/**
+ * Custom dialog host with ColorOS-style choreography:
+ * scrim fades in while the surface springs up from 88% scale, and dismissal plays the
+ * reverse before the caller removes the dialog from composition.
+ *
+ * [content] receives `dismiss(force)`: pass `false` for user-initiated cancel (blocked while
+ * `canDismiss()` returns false, e.g. while a rename is saving) and `true` after a successful
+ * confirm that should always close.
+ */
+@Composable
+private fun RecorderDialogCard(
+    onDismiss: () -> Unit,
+    canDismiss: () -> Boolean = { true },
+    content: @Composable ColumnScope.(dismiss: (Boolean) -> Unit) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    var shown by remember { mutableStateOf(false) }
+    var closing by remember { mutableStateOf(false) }
+    val visible = shown && !closing
+
+    LaunchedEffect(Unit) { shown = true }
+    LaunchedEffect(closing) {
+        if (closing) {
+            delay(190)
+            onDismiss()
+        }
+    }
+
+    val progress by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = if (visible) {
+            spring(dampingRatio = 0.76f, stiffness = Spring.StiffnessMediumLow)
+        } else {
+            tween(durationMillis = 170, easing = FastOutLinearInEasing)
+        },
+        label = "dialogProgress",
+    )
+    val scrim by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = tween(durationMillis = if (visible) 220 else 160, easing = FastOutLinearInEasing),
+        label = "dialogScrim",
+    )
+    val dismiss: (Boolean) -> Unit = { force ->
+        if ((force || canDismiss()) && !closing) closing = true
+    }
+
+    Dialog(
+        onDismissRequest = { dismiss(false) },
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        DisposableEffect(dialogWindow) {
+            // Draw our own animated scrim instead of the static platform dim.
+            runCatching { dialogWindow?.setDimAmount(0f) }
+            onDispose { }
+        }
+        val scrimInteraction = remember { MutableInteractionSource() }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.46f * scrim.coerceIn(0f, 1f)))
+                .clickable(
+                    interactionSource = scrimInteraction,
+                    indication = null,
+                    onClick = { dismiss(false) },
+                )
+                .imePadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 26.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                modifier = Modifier
+                    .graphicsLayer {
+                        scaleX = 0.88f + 0.12f * progress
+                        scaleY = 0.88f + 0.12f * progress
+                        alpha = progress.coerceIn(0f, 1f)
+                        translationY = (1f - progress) * 24.dp.toPx()
+                    }
+                    .fillMaxWidth()
+                    .widthIn(max = 420.dp)
+                    .pointerInput(Unit) { detectTapGestures { } }
+                    .shadow(
+                        elevation = 24.dp,
+                        shape = RecorderLargeShape,
+                        clip = false,
+                        ambientColor = Color.Black.copy(alpha = 0.35f),
+                        spotColor = Color.Black.copy(alpha = 0.35f),
+                    )
+                    .clip(RecorderLargeShape)
+                    .background(scheme.surface)
+                    .border(1.dp, scheme.outlineVariant.copy(alpha = 0.6f), RecorderLargeShape)
+                    .padding(horizontal = 22.dp, vertical = 22.dp),
+            ) {
+                content(dismiss)
+            }
+        }
+    }
+}
+
 /** Rename dialog that validates through the repository and shows inline Chinese errors. */
 @Composable
 fun RenameRecordingDialog(
@@ -38,58 +191,115 @@ fun RenameRecordingDialog(
     onRename: suspend (String) -> RenameResult,
     onRenamed: () -> Unit = {},
 ) {
-    var text by remember { mutableStateOf(initialTitle) }
+    val scheme = MaterialTheme.colorScheme
+    var value by remember {
+        mutableStateOf(TextFieldValue(initialTitle, TextRange(initialTitle.length)))
+    }
     var error by remember { mutableStateOf<NameError?>(null) }
     var failed by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val focusRequester = remember { FocusRequester() }
 
     val errorMessage: String? = when {
         failed -> stringResource(R.string.rename_failed)
         error != null -> nameErrorText(error!!)
         else -> null
     }
-    val supporting: (@Composable () -> Unit)? = if (errorMessage != null) {
-        { Text(errorMessage) }
-    } else {
-        null
+
+    LaunchedEffect(Unit) {
+        delay(220)
+        runCatching { focusRequester.requestFocus() }
     }
 
-    AlertDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
-        containerColor = MaterialTheme.colorScheme.surface,
-        title = { Text(stringResource(R.string.files_rename_title)) },
-        text = {
-            OutlinedTextField(
-                value = text,
-                onValueChange = {
-                    text = it.take(RecordingNaming.MAX_TITLE_LENGTH + 10)
-                    error = null
-                    failed = false
-                },
-                singleLine = true,
-                label = { Text(stringResource(R.string.files_rename_label)) },
-                placeholder = { Text(stringResource(R.string.files_rename_hint)) },
-                isError = errorMessage != null,
-                supportingText = supporting,
-                modifier = Modifier.fillMaxWidth(),
+    RecorderDialogCard(
+        onDismiss = onDismiss,
+        canDismiss = { !busy },
+    ) { dismiss ->
+        Text(
+            text = stringResource(R.string.files_rename_title),
+            style = MaterialTheme.typography.titleLarge,
+            color = scheme.onSurface,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(14.dp))
+        OutlinedTextField(
+            value = value,
+            onValueChange = { input ->
+                val next = input.text.take(RecordingNaming.MAX_TITLE_LENGTH + 10)
+                value = if (next.length != input.text.length) {
+                    TextFieldValue(next, TextRange(next.length))
+                } else {
+                    input
+                }
+                error = null
+                failed = false
+            },
+            singleLine = true,
+            label = { Text(stringResource(R.string.files_rename_label)) },
+            placeholder = { Text(stringResource(R.string.files_rename_hint)) },
+            isError = errorMessage != null,
+            shape = RoundedCornerShape(16.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = scheme.primary,
+                unfocusedBorderColor = scheme.outline,
+                errorBorderColor = scheme.error,
+                focusedContainerColor = scheme.surfaceContainerLow,
+                unfocusedContainerColor = scheme.surfaceContainerLow,
+                errorContainerColor = scheme.surfaceContainerLow,
+                cursorColor = scheme.primary,
+                focusedLabelColor = scheme.primary,
+                unfocusedLabelColor = scheme.onSurfaceVariant,
+                errorLabelColor = scheme.error,
+                focusedTextColor = scheme.onSurface,
+                unfocusedTextColor = scheme.onSurface,
+                errorTextColor = scheme.onSurface,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(focusRequester),
+        )
+        AnimatedVisibility(
+            visible = errorMessage != null,
+            enter = fadeIn(tween(160)) + expandVertically(tween(180)),
+            exit = fadeOut(tween(120)) + shrinkVertically(tween(160)),
+        ) {
+            Text(
+                text = errorMessage.orEmpty(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 6.dp, top = 6.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.error,
             )
-        },
-        confirmButton = {
-            TextButton(
+        }
+        Spacer(Modifier.height(20.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            DialogPillButton(
+                text = stringResource(R.string.files_rename_cancel),
+                onClick = { dismiss(false) },
+                modifier = Modifier.weight(1f),
+                containerColor = scheme.surfaceContainerHigh,
+                contentColor = scheme.onSurface,
                 enabled = !busy,
+            )
+            DialogPillButton(
+                text = stringResource(R.string.files_rename_confirm),
                 onClick = {
-                    if (text.trim() == initialTitle) {
-                        onDismiss()
-                        return@TextButton
+                    if (value.text.trim() == initialTitle) {
+                        dismiss(false)
+                        return@DialogPillButton
                     }
                     busy = true
                     scope.launch {
-                        when (val result = onRename(text)) {
+                        when (val result = onRename(value.text)) {
                             is RenameResult.Success -> {
                                 busy = false
                                 onRenamed()
-                                onDismiss()
+                                dismiss(true)
                             }
                             is RenameResult.Invalid -> {
                                 error = result.error
@@ -102,16 +312,13 @@ fun RenameRecordingDialog(
                         }
                     }
                 },
-            ) {
-                Text(stringResource(R.string.files_rename_confirm))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !busy) {
-                Text(stringResource(R.string.files_rename_cancel))
-            }
-        },
-    )
+                modifier = Modifier.weight(1f),
+                containerColor = scheme.primary,
+                contentColor = scheme.onPrimary,
+                enabled = !busy,
+            )
+        }
+    }
 }
 
 /** Second-step confirmation before permanently deleting a recording. */
@@ -121,33 +328,75 @@ fun DeleteRecordingDialog(
     onDismiss: () -> Unit,
     onConfirm: suspend () -> Boolean,
 ) {
+    val scheme = MaterialTheme.colorScheme
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    AlertDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
-        containerColor = MaterialTheme.colorScheme.surface,
-        title = { Text(stringResource(R.string.files_delete_title)) },
-        text = { Text(stringResource(R.string.files_delete_message, title)) },
-        confirmButton = {
-            TextButton(
-                enabled = !busy,
-                onClick = {
-                    busy = true
-                    scope.launch {
-                        onConfirm()
-                        busy = false
-                        onDismiss()
-                    }
-                },
+    RecorderDialogCard(
+        onDismiss = onDismiss,
+        canDismiss = { !busy },
+    ) { dismiss ->
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(scheme.errorContainer),
+                contentAlignment = Alignment.Center,
             ) {
-                Text(stringResource(R.string.files_delete_confirm), color = MaterialTheme.colorScheme.error)
+                RecorderIconImage(
+                    icon = RecorderIcon.DELETE,
+                    modifier = Modifier.size(26.dp),
+                    tint = scheme.error,
+                )
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !busy) {
-                Text(stringResource(R.string.files_delete_cancel))
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = stringResource(R.string.files_delete_title),
+                style = MaterialTheme.typography.titleLarge,
+                color = scheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.files_delete_message, title),
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                lineHeight = 21.sp,
+            )
+            Spacer(Modifier.height(20.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                DialogPillButton(
+                    text = stringResource(R.string.files_delete_cancel),
+                    onClick = { dismiss(false) },
+                    modifier = Modifier.weight(1f),
+                    containerColor = scheme.surfaceContainerHigh,
+                    contentColor = scheme.onSurface,
+                    enabled = !busy,
+                )
+                DialogPillButton(
+                    text = stringResource(R.string.files_delete_confirm),
+                    onClick = {
+                        busy = true
+                        scope.launch {
+                            onConfirm()
+                            busy = false
+                            dismiss(true)
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    containerColor = scheme.error,
+                    contentColor = scheme.onError,
+                    enabled = !busy,
+                )
             }
-        },
-    )
+        }
+    }
 }

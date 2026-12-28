@@ -1,8 +1,22 @@
 package com.zenkit.recorder.player
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,12 +31,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.IconButton
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,8 +47,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,18 +60,25 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zenkit.recorder.R
 import com.zenkit.recorder.domain.recording.PlaybackMath
+import com.zenkit.recorder.domain.recording.PlaybackSpeed
 import com.zenkit.recorder.domain.recording.RecordingFormatter
+import com.zenkit.recorder.ui.CircleActionButton
 import com.zenkit.recorder.ui.DeleteRecordingDialog
 import com.zenkit.recorder.ui.RecorderIcon
+import com.zenkit.recorder.ui.RecorderIconButton
 import com.zenkit.recorder.ui.RecorderIconImage
 import com.zenkit.recorder.ui.RecordingSharer
 import com.zenkit.recorder.ui.RenameRecordingDialog
 import com.zenkit.recorder.ui.TabularNumbers
 import com.zenkit.recorder.ui.ZenCard
 import com.zenkit.recorder.ui.mutedContentColor
+import com.zenkit.recorder.ui.pressScale
+import com.zenkit.recorder.ui.rememberRecorderHaptics
+import com.zenkit.recorder.ui.theme.RecorderLargeShape
 import com.zenkit.recorder.ui.theme.RecorderPillShape
-import com.zenkit.recorder.ui.theme.RecorderSmallShape
+import com.zenkit.recorder.ui.theme.tonalPlayerBrush
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlayerScreen(
     viewModel: PlayerViewModel,
@@ -62,6 +89,8 @@ fun PlayerScreen(
     val state by viewModel.state.collectAsState()
     val recording = state.recording ?: return
     val context = LocalContext.current
+    val scheme = MaterialTheme.colorScheme
+    val haptics = rememberRecorderHaptics()
     var dragProgress by remember(recording.fileName) { mutableStateOf<Float?>(null) }
     var renameOpen by remember { mutableStateOf(false) }
     var deleteOpen by remember { mutableStateOf(false) }
@@ -69,6 +98,7 @@ fun PlayerScreen(
     val duration = state.durationMs
     val progress = dragProgress ?: PlaybackMath.progress(state.positionMs, duration)
     val displayPosition = dragProgress?.let { PlaybackMath.positionForProgress(it, duration) } ?: state.positionMs
+    val dragging = dragProgress != null
 
     BackHandler {
         viewModel.close()
@@ -77,7 +107,8 @@ fun PlayerScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(scheme.background)
+            .background(tonalPlayerBrush())
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(horizontal = 20.dp),
@@ -85,33 +116,41 @@ fun PlayerScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 8.dp),
+                .padding(top = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = { viewModel.close() }) {
-                RecorderIconImage(
-                    icon = RecorderIcon.BACK,
-                    tint = MaterialTheme.colorScheme.onBackground,
-                )
-            }
-            Spacer(Modifier.width(4.dp))
+            RecorderIconButton(
+                icon = RecorderIcon.BACK,
+                contentDescription = stringResource(R.string.action_back),
+                onClick = { viewModel.close() },
+                size = 42.dp,
+                iconSize = 22.dp,
+                containerColor = scheme.surface,
+                contentColor = scheme.onBackground,
+            )
+            Spacer(Modifier.width(12.dp))
             Text(
                 text = stringResource(R.string.player_title),
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onBackground,
+                color = scheme.onBackground,
             )
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(16.dp))
 
-        ZenCard(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(22.dp)) {
+        ZenCard(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RecorderLargeShape,
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 22.dp, vertical = 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 Text(
                     text = recording.title,
+                    modifier = Modifier.fillMaxWidth(),
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = scheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -123,11 +162,12 @@ fun PlayerScreen(
                         RecordingFormatter.formatSize(recording.sizeBytes),
                         RecordingFormatter.formatDate(recording.createdAtMillis, System.currentTimeMillis()),
                     ),
+                    modifier = Modifier.fillMaxWidth(),
                     style = MaterialTheme.typography.bodySmall,
                     color = mutedContentColor(),
                 )
 
-                Spacer(Modifier.height(26.dp))
+                Spacer(Modifier.height(22.dp))
 
                 if (state.loadFailed) {
                     Text(
@@ -137,7 +177,7 @@ fun PlayerScreen(
                             .padding(vertical = 28.dp),
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
+                        color = scheme.error,
                     )
                 } else {
                     Slider(
@@ -149,10 +189,35 @@ fun PlayerScreen(
                         },
                         enabled = duration > 0L,
                         colors = SliderDefaults.colors(
-                            thumbColor = MaterialTheme.colorScheme.primary,
-                            activeTrackColor = MaterialTheme.colorScheme.primary,
-                            inactiveTrackColor = MaterialTheme.colorScheme.outlineVariant,
+                            thumbColor = scheme.primary,
+                            activeTrackColor = scheme.primary,
+                            inactiveTrackColor = scheme.surfaceContainerHighest,
+                            activeTickColor = Color.Transparent,
+                            inactiveTickColor = Color.Transparent,
+                            disabledThumbColor = scheme.outline,
+                            disabledActiveTrackColor = scheme.outlineVariant,
+                            disabledInactiveTrackColor = scheme.surfaceContainerHighest,
                         ),
+                        thumb = {
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .shadow(
+                                        elevation = 4.dp,
+                                        shape = CircleShape,
+                                        clip = false,
+                                        ambientColor = scheme.primary.copy(alpha = 0.45f),
+                                        spotColor = scheme.primary.copy(alpha = 0.45f),
+                                    )
+                                    .background(if (duration > 0L) scheme.primary else scheme.outline, CircleShape),
+                            )
+                        },
+                    )
+                    val emphasized = dragging || state.isPlaying
+                    val positionColor by animateColorAsState(
+                        targetValue = if (emphasized) scheme.primary else scheme.onSurfaceVariant,
+                        animationSpec = tween(220),
+                        label = "positionColor",
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -160,64 +225,54 @@ fun PlayerScreen(
                     ) {
                         Text(
                             text = RecordingFormatter.formatDuration(displayPosition),
-                            style = TabularNumbers.copy(fontSize = 12.sp, fontWeight = FontWeight.Normal),
-                            color = mutedContentColor(),
+                            style = TabularNumbers.copy(
+                                fontSize = 12.sp,
+                                fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
+                            color = positionColor,
                         )
                         Text(
                             text = RecordingFormatter.formatDuration(duration),
-                            style = TabularNumbers.copy(fontSize = 12.sp, fontWeight = FontWeight.Normal),
+                            style = TabularNumbers.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
                             color = mutedContentColor(),
                         )
                     }
 
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(Modifier.height(10.dp))
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(76.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary)
-                                .clickable(onClick = viewModel::togglePlay),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            val icon = when {
-                                state.isPlaying -> RecorderIcon.PAUSE
-                                state.completed -> RecorderIcon.REPLAY
-                                else -> RecorderIcon.PLAY
-                            }
-                            RecorderIconImage(
-                                icon = icon,
-                                modifier = Modifier.size(34.dp),
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                            )
-                        }
+                    val playIcon = when {
+                        state.isPlaying -> RecorderIcon.PAUSE
+                        state.completed -> RecorderIcon.REPLAY
+                        else -> RecorderIcon.PLAY
                     }
+                    val playDescription = stringResource(
+                        when {
+                            state.isPlaying -> R.string.player_action_pause
+                            state.completed -> R.string.player_action_replay
+                            else -> R.string.player_action_play
+                        },
+                    )
+                    CircleActionButton(
+                        icon = playIcon,
+                        onClick = {
+                            haptics.confirm()
+                            viewModel.togglePlay()
+                        },
+                        contentDescription = playDescription,
+                        size = 84.dp,
+                        iconSize = 32.dp,
+                        halo = state.isPlaying,
+                    )
 
-                    Spacer(Modifier.height(22.dp))
+                    Spacer(Modifier.height(4.dp))
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RecorderPillShape)
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .clickable(onClick = viewModel::cycleSpeed)
-                                .padding(horizontal = 18.dp, vertical = 9.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.player_speed, state.speed.label),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
+                    SpeedPill(
+                        speed = state.speed,
+                        onClick = {
+                            haptics.tick()
+                            viewModel.cycleSpeed()
+                        },
+                    )
                 }
             }
         }
@@ -246,7 +301,7 @@ fun PlayerScreen(
                 label = stringResource(R.string.player_delete),
                 icon = RecorderIcon.DELETE,
                 modifier = Modifier.weight(1f),
-                tint = MaterialTheme.colorScheme.error,
+                tint = scheme.error,
                 onClick = { deleteOpen = true },
             )
         }
@@ -274,19 +329,100 @@ fun PlayerScreen(
     }
 }
 
+/** Speed selector pill: label rolls vertically on change and the pill bounces in accent while non-1x. */
+@Composable
+private fun SpeedPill(
+    speed: PlaybackSpeed,
+    onClick: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val highlighted = speed != PlaybackSpeed.X1
+    val container by animateColorAsState(
+        targetValue = if (highlighted) scheme.primaryContainer else scheme.surfaceContainerHigh,
+        animationSpec = tween(260),
+        label = "speedContainer",
+    )
+    val content by animateColorAsState(
+        targetValue = if (highlighted) scheme.primary else scheme.onSurface,
+        animationSpec = tween(260),
+        label = "speedContent",
+    )
+    val bounce = remember { Animatable(1f) }
+    var first by remember { mutableStateOf(true) }
+    LaunchedEffect(speed) {
+        if (first) {
+            first = false
+            return@LaunchedEffect
+        }
+        bounce.snapTo(1.14f)
+        bounce.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow))
+    }
+    Row(
+        modifier = Modifier
+            .graphicsLayer {
+                scaleX = bounce.value
+                scaleY = bounce.value
+            }
+            .pressScale(interaction, 0.93f)
+            .clip(RecorderPillShape)
+            .background(container)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClickLabel = stringResource(R.string.player_speed_action),
+                onClick = onClick,
+            )
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AnimatedContent(
+            targetState = speed,
+            transitionSpec = {
+                val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                (slideInVertically(tween(200)) { dir * it / 2 } + fadeIn(tween(170))) togetherWith
+                    (slideOutVertically(tween(160)) { -dir * it / 2 } + fadeOut(tween(120)))
+            },
+            label = "speedLabel",
+        ) { target ->
+            Text(
+                text = stringResource(R.string.player_speed, target.label),
+                style = MaterialTheme.typography.labelLarge,
+                color = content,
+            )
+        }
+    }
+}
+
 @Composable
 private fun PlayerActionButton(
     label: String,
     icon: RecorderIcon,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    tint: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
 ) {
+    val scheme = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val haptics = rememberRecorderHaptics()
+    val shape = RoundedCornerShape(22.dp)
     Column(
         modifier = modifier
-            .clip(RecorderSmallShape)
-            .background(MaterialTheme.colorScheme.surface)
-            .clickable(onClick = onClick)
+            .pressScale(interaction, 0.96f)
+            .clip(shape)
+            .background(scheme.surface)
+            .border(1.dp, scheme.outlineVariant.copy(alpha = 0.75f), shape)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClickLabel = label,
+                onClick = {
+                    haptics.tick()
+                    onClick()
+                },
+            )
             .padding(vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

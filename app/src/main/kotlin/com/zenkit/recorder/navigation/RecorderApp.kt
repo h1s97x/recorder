@@ -1,10 +1,28 @@
 package com.zenkit.recorder.navigation
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
@@ -34,7 +52,7 @@ import com.zenkit.recorder.recorder.RecorderViewModel
 import com.zenkit.recorder.recorder.messageRes
 import com.zenkit.recorder.ui.FloatingCapsuleNav
 import com.zenkit.recorder.ui.rememberAudioPermissionState
-import com.zenkit.recorder.ui.theme.RecorderPillShape
+import com.zenkit.recorder.ui.theme.tonalPageBrush
 import kotlinx.coroutines.launch
 
 @Composable
@@ -69,55 +87,106 @@ fun RecorderApp(
     val showMessage: (Int) -> Unit = { resId -> showText(context.getString(resId)) }
     val showPlayer = playerState.recording != null
 
+    val scheme = MaterialTheme.colorScheme
+    val snackbarBottom by animateDpAsState(
+        targetValue = if (showPlayer) 20.dp else 88.dp,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        label = "snackbarBottom",
+    )
+    val snackbarContainer by animateColorAsState(scheme.inverseSurface, tween(260), label = "snackbarContainer")
+
     Box(modifier = Modifier.fillMaxSize()) {
-        if (!showPlayer) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding(),
-            ) {
-                when (selectedTab) {
-                    RecorderTab.RECORDER -> RecorderScreen(
-                        viewModel = recorderViewModel,
-                        permission = permission,
-                        onSaved = { title -> showText(context.getString(R.string.saved_message, title)) },
-                        onError = { error -> showMessage(error.messageRes()) },
-                    )
-                    RecorderTab.FILES -> RecordingsScreen(
-                        viewModel = recordingsViewModel,
-                        onOpenPlayer = { recording -> playerViewModel.open(recording) },
-                        onMessage = showMessage,
+        // Full-screen player slides up over the tab shell (which gently scales down).
+        AnimatedContent(
+            targetState = showPlayer,
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = {
+                if (targetState) {
+                    (slideInVertically(
+                        animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
+                        initialOffsetY = { it / 5 },
+                    ) + fadeIn(tween(260, delayMillis = 30))) togetherWith
+                        (fadeOut(tween(200)) + scaleOut(targetScale = 0.97f, animationSpec = tween(260)))
+                } else {
+                    (fadeIn(tween(260)) + scaleIn(initialScale = 0.97f, animationSpec = tween(280))) togetherWith
+                        (slideOutVertically(
+                            animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow),
+                            targetOffsetY = { it / 5 },
+                        ) + fadeOut(tween(200)))
+                }
+            },
+            label = "playerLayer",
+        ) { playerVisible ->
+            if (!playerVisible) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(scheme.background)
+                        .background(tonalPageBrush()),
+                ) {
+                    // Directional cross-slide between the two tabs.
+                    AnimatedContent(
+                        targetState = selectedTab,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding(),
+                        transitionSpec = {
+                            val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                            (fadeIn(tween(240, delayMillis = 50)) + slideInHorizontally(
+                                animationSpec = tween(300, easing = FastOutSlowInEasing),
+                            ) { dir * it / 12 }) togetherWith
+                                (fadeOut(tween(170)) + slideOutHorizontally(
+                                    animationSpec = tween(240, easing = FastOutSlowInEasing),
+                                ) { -dir * it / 14 })
+                        },
+                        label = "tabContent",
+                    ) { tab ->
+                        when (tab) {
+                            RecorderTab.RECORDER -> RecorderScreen(
+                                viewModel = recorderViewModel,
+                                permission = permission,
+                                onSaved = { title -> showText(context.getString(R.string.saved_message, title)) },
+                                onError = { error -> showMessage(error.messageRes()) },
+                            )
+                            RecorderTab.FILES -> RecordingsScreen(
+                                viewModel = recordingsViewModel,
+                                onOpenPlayer = { recording -> playerViewModel.open(recording) },
+                                onMessage = showMessage,
+                            )
+                        }
+                    }
+                    FloatingCapsuleNav(
+                        selectedTab = selectedTab,
+                        onTabSelected = onTabSelected,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(bottom = 14.dp),
                     )
                 }
+            } else {
+                PlayerScreen(
+                    viewModel = playerViewModel,
+                    onLibraryChanged = { recordingsViewModel.refresh() },
+                    onMessage = showMessage,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
-            FloatingCapsuleNav(
-                selectedTab = selectedTab,
-                onTabSelected = onTabSelected,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = 14.dp),
-            )
-        } else {
-            PlayerScreen(
-                viewModel = playerViewModel,
-                onLibraryChanged = { recordingsViewModel.refresh() },
-                onMessage = showMessage,
-                modifier = Modifier.fillMaxSize(),
-            )
         }
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(start = 20.dp, end = 20.dp, bottom = if (showPlayer) 20.dp else 86.dp),
+                .padding(start = 20.dp, end = 20.dp, bottom = snackbarBottom),
         ) { data ->
             Snackbar(
                 snackbarData = data,
-                shape = RecorderPillShape,
-                containerColor = MaterialTheme.colorScheme.onBackground,
-                contentColor = MaterialTheme.colorScheme.background,
+                shape = RoundedCornerShape(20.dp),
+                containerColor = snackbarContainer,
+                contentColor = scheme.inverseOnSurface,
+                actionColor = scheme.inversePrimary,
+                dismissActionContentColor = scheme.inverseOnSurface.copy(alpha = 0.6f),
             )
         }
     }

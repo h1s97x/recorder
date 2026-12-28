@@ -1,8 +1,22 @@
 package com.zenkit.recorder.files
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,13 +30,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -37,10 +51,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,12 +69,19 @@ import com.zenkit.recorder.domain.recording.Recording
 import com.zenkit.recorder.domain.recording.RecordingFormatter
 import com.zenkit.recorder.ui.DeleteRecordingDialog
 import com.zenkit.recorder.ui.RecorderIcon
+import com.zenkit.recorder.ui.RecorderIconButton
 import com.zenkit.recorder.ui.RecorderIconImage
+import com.zenkit.recorder.ui.RecorderMotion
 import com.zenkit.recorder.ui.RecordingSharer
 import com.zenkit.recorder.ui.RenameRecordingDialog
+import com.zenkit.recorder.ui.TabularNumbers
 import com.zenkit.recorder.ui.ZenCard
 import com.zenkit.recorder.ui.mutedContentColor
+import com.zenkit.recorder.ui.pressScale
+import com.zenkit.recorder.ui.rememberRecorderHaptics
+import com.zenkit.recorder.ui.subtleCardBorder
 import com.zenkit.recorder.ui.theme.RecorderPillShape
+import kotlinx.coroutines.delay
 
 @Composable
 fun RecordingsScreen(
@@ -93,26 +116,27 @@ fun RecordingsScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 10.dp),
+                .padding(top = 14.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Bottom,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = stringResource(R.string.files_title),
-                fontSize = 32.sp,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.headlineLarge,
                 color = MaterialTheme.colorScheme.onBackground,
             )
-            if (total > 0) {
-                Text(
-                    text = stringResource(R.string.files_count, total),
-                    modifier = Modifier.padding(bottom = 6.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = mutedContentColor(),
-                )
+            AnimatedVisibility(
+                visible = total > 0,
+                enter = fadeIn(tween(220)) + scaleIn(
+                    initialScale = 0.8f,
+                    animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
+                ),
+                exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.8f),
+            ) {
+                CountPill(count = total)
             }
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(16.dp))
         SearchBar(query = query, onQueryChange = viewModel::setQuery)
         Spacer(Modifier.height(14.dp))
 
@@ -127,10 +151,10 @@ fun RecordingsScreen(
             else -> {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 130.dp),
+                    contentPadding = PaddingValues(top = 2.dp, bottom = 130.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    items(recordings, key = { it.fileName }) { recording ->
+                    itemsIndexed(recordings, key = { _, recording -> recording.fileName }) { index, recording ->
                         RecordingCard(
                             recording = recording,
                             onClick = { onOpenPlayer(recording) },
@@ -139,6 +163,9 @@ fun RecordingsScreen(
                                 if (!RecordingSharer.share(context, recording)) onMessage(R.string.share_failed)
                             },
                             onDelete = { deleteTarget = recording },
+                            entranceKey = query,
+                            index = index,
+                            modifier = Modifier.animateItem(),
                         )
                     }
                 }
@@ -167,58 +194,92 @@ fun RecordingsScreen(
 }
 
 @Composable
+private fun CountPill(count: Int) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        shape = RecorderPillShape,
+        color = scheme.surface,
+        contentColor = scheme.onSurfaceVariant,
+        border = subtleCardBorder(alpha = 0.6f),
+    ) {
+        Text(
+            text = stringResource(R.string.files_count, count),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            style = MaterialTheme.typography.labelMedium,
+            color = scheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
 private fun SearchBar(
     query: String,
     onQueryChange: (String) -> Unit,
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RecorderPillShape,
-        color = MaterialTheme.colorScheme.surface,
+    val scheme = MaterialTheme.colorScheme
+    var focused by remember { mutableStateOf(false) }
+    val borderColor by animateColorAsState(
+        targetValue = if (focused) scheme.primary.copy(alpha = 0.8f) else scheme.outlineVariant.copy(alpha = 0.8f),
+        animationSpec = tween(220),
+        label = "searchBorder",
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (focused) scheme.primary else scheme.onSurfaceVariant,
+        animationSpec = tween(220),
+        label = "searchIcon",
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(50.dp)
+            .clip(RecorderPillShape)
+            .background(scheme.surface)
+            .border(if (focused) 1.5.dp else 1.dp, borderColor, RecorderPillShape)
+            .padding(start = 16.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        RecorderIconImage(
+            icon = RecorderIcon.SEARCH,
+            modifier = Modifier.size(20.dp),
+            tint = iconTint,
+        )
+        Spacer(Modifier.width(10.dp))
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.CenterStart,
         ) {
-            RecorderIconImage(
-                icon = RecorderIcon.SEARCH,
-                modifier = Modifier.size(20.dp),
-                tint = mutedContentColor(),
-            )
-            Spacer(Modifier.width(10.dp))
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(vertical = 14.dp),
-            ) {
-                if (query.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.files_search_hint),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = mutedContentColor(),
-                    )
-                }
-                BasicTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    modifier = Modifier.fillMaxWidth(),
+            if (query.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.files_search_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = mutedContentColor(),
                 )
             }
-            if (query.isNotEmpty()) {
-                IconButton(
-                    onClick = { onQueryChange("") },
-                    modifier = Modifier.size(32.dp),
-                ) {
-                    RecorderIconImage(
-                        icon = RecorderIcon.CLOSE,
-                        modifier = Modifier.size(18.dp),
-                        tint = mutedContentColor(),
-                    )
-                }
-            }
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = scheme.onSurface),
+                cursorBrush = SolidColor(scheme.primary),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { focused = it.isFocused },
+            )
+        }
+        AnimatedVisibility(
+            visible = query.isNotEmpty(),
+            enter = fadeIn(tween(160)) + scaleIn(initialScale = 0.6f, animationSpec = tween(180)),
+            exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.6f, animationSpec = tween(120)),
+        ) {
+            RecorderIconButton(
+                icon = RecorderIcon.CLOSE,
+                contentDescription = stringResource(R.string.files_search_clear),
+                onClick = { onQueryChange("") },
+                size = 36.dp,
+                iconSize = 16.dp,
+                containerColor = scheme.surfaceContainerHigh,
+                contentColor = scheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -230,61 +291,127 @@ private fun RecordingCard(
     onRename: () -> Unit,
     onShare: () -> Unit,
     onDelete: () -> Unit,
+    entranceKey: Any?,
+    index: Int,
+    modifier: Modifier = Modifier,
 ) {
+    val scheme = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val haptics = rememberRecorderHaptics()
     var menuOpen by remember { mutableStateOf(false) }
-    val errorColor = MaterialTheme.colorScheme.error
+    val errorColor = scheme.error
 
-    ZenCard(modifier = Modifier.fillMaxWidth()) {
+    // Staggered entrance: first eight rows cascade 42ms apart, the rest join in together.
+    var appeared by remember(recording.fileName, entranceKey) { mutableStateOf(false) }
+    LaunchedEffect(recording.fileName, entranceKey) {
+        delay(minOf(index, 7) * 42L)
+        appeared = true
+    }
+    val entranceAlpha by animateFloatAsState(
+        targetValue = if (appeared) 1f else 0f,
+        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+        label = "cardAlpha",
+    )
+    val entranceOffset by animateFloatAsState(
+        targetValue = if (appeared) 0f else 30f,
+        animationSpec = tween(durationMillis = 340, easing = FastOutSlowInEasing),
+        label = "cardOffset",
+    )
+
+    ZenCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .pressScale(interaction, RecorderMotion.CARD_PRESS_SCALE)
+            .graphicsLayer {
+                alpha = entranceAlpha
+                translationY = entranceOffset.dp.toPx()
+            },
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(start = 18.dp, top = 16.dp, bottom = 16.dp, end = 6.dp),
+                .clickable(
+                    interactionSource = interaction,
+                    indication = LocalIndication.current,
+                    onClick = {
+                        haptics.tick()
+                        onClick()
+                    },
+                )
+                .padding(start = 14.dp, top = 14.dp, bottom = 14.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .background(scheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                RecorderIconImage(
+                    icon = RecorderIcon.PLAY,
+                    modifier = Modifier.size(20.dp),
+                    tint = scheme.primary,
+                )
+            }
+            Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = recording.title,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = scheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(5.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
                     text = stringResource(
                         R.string.files_meta_line,
                         RecordingFormatter.formatDuration(recording.durationMs),
                         RecordingFormatter.formatSize(recording.sizeBytes),
                     ),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = TabularNumbers.copy(
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        letterSpacing = 0.15.sp,
+                    ),
                     color = mutedContentColor(),
                 )
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(2.dp))
                 Text(
                     text = RecordingFormatter.formatDate(recording.createdAtMillis, System.currentTimeMillis()),
                     style = MaterialTheme.typography.bodySmall,
-                    color = mutedContentColor(),
+                    color = mutedContentColor().copy(alpha = 0.82f),
                 )
             }
             Box {
-                IconButton(onClick = { menuOpen = true }) {
-                    RecorderIconImage(
-                        icon = RecorderIcon.MORE,
-                        modifier = Modifier.size(22.dp),
-                        tint = mutedContentColor(),
-                    )
-                }
+                RecorderIconButton(
+                    icon = RecorderIcon.MORE,
+                    contentDescription = stringResource(R.string.files_action_more),
+                    onClick = { menuOpen = true },
+                    size = 36.dp,
+                    iconSize = 20.dp,
+                    containerColor = Color.Transparent,
+                    contentColor = scheme.onSurfaceVariant,
+                )
                 DropdownMenu(
                     expanded = menuOpen,
                     onDismissRequest = { menuOpen = false },
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(20.dp),
+                    containerColor = scheme.surface,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 10.dp,
                 ) {
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.files_action_rename)) },
+                        text = {
+                            Text(
+                                text = stringResource(R.string.files_action_rename),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = scheme.onSurface,
+                            )
+                        },
                         leadingIcon = {
-                            RecorderIconImage(RecorderIcon.EDIT, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface)
+                            RecorderIconImage(RecorderIcon.EDIT, Modifier.size(20.dp), tint = scheme.onSurface)
                         },
                         onClick = {
                             menuOpen = false
@@ -292,9 +419,15 @@ private fun RecordingCard(
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.files_action_share)) },
+                        text = {
+                            Text(
+                                text = stringResource(R.string.files_action_share),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = scheme.onSurface,
+                            )
+                        },
                         leadingIcon = {
-                            RecorderIconImage(RecorderIcon.SHARE, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface)
+                            RecorderIconImage(RecorderIcon.SHARE, Modifier.size(20.dp), tint = scheme.onSurface)
                         },
                         onClick = {
                             menuOpen = false
@@ -302,7 +435,13 @@ private fun RecordingCard(
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.files_action_delete), color = errorColor) },
+                        text = {
+                            Text(
+                                text = stringResource(R.string.files_action_delete),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = errorColor,
+                            )
+                        },
                         leadingIcon = {
                             RecorderIconImage(RecorderIcon.DELETE, Modifier.size(20.dp), tint = errorColor)
                         },
@@ -341,40 +480,66 @@ private fun EmptyState(
     @StringRes titleRes: Int,
     @StringRes subtitleRes: Int,
 ) {
+    val scheme = MaterialTheme.colorScheme
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
+    val scale by animateFloatAsState(
+        targetValue = if (shown) 1f else 0.86f,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow),
+        label = "emptyScale",
+    )
+    val alpha by animateFloatAsState(
+        targetValue = if (shown) 1f else 0f,
+        animationSpec = tween(320),
+        label = "emptyAlpha",
+    )
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(bottom = 100.dp),
+            .padding(bottom = 100.dp)
+            .graphicsLayer {
+                this.alpha = alpha
+                scaleX = scale
+                scaleY = scale
+            },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Box(
             modifier = Modifier
-                .size(84.dp)
+                .size(124.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surface),
+                .background(scheme.surface.copy(alpha = 0.7f))
+                .border(1.dp, scheme.outlineVariant.copy(alpha = 0.7f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            RecorderIconImage(
-                icon = icon,
-                modifier = Modifier.size(36.dp),
-                tint = MaterialTheme.colorScheme.primary,
-            )
+            Box(
+                modifier = Modifier
+                    .size(88.dp)
+                    .clip(CircleShape)
+                    .background(scheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                RecorderIconImage(
+                    icon = icon,
+                    modifier = Modifier.size(38.dp),
+                    tint = scheme.primary,
+                )
+            }
         }
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(22.dp))
         Text(
             text = stringResource(titleRes),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onBackground,
+            style = MaterialTheme.typography.titleLarge,
+            color = scheme.onBackground,
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         Text(
             text = stringResource(subtitleRes),
             style = MaterialTheme.typography.bodyMedium,
             color = mutedContentColor(),
             textAlign = TextAlign.Center,
-            lineHeight = 20.sp,
+            lineHeight = 21.sp,
         )
     }
 }
