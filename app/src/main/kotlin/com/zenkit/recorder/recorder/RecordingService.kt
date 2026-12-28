@@ -1,0 +1,323 @@
+package com.zenkit.recorder.recorder
+
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.IBinder
+import android.os.PowerManager
+import android.os.SystemClock
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import com.zenkit.recorder.RecorderApplication
+import com.zenkit.recorder.data.AndroidMediaRecorderEngine
+import com.zenkit.recorder.data.AudioRecorderEngine
+import com.zenkit.recorder.domain.recording.RecorderStatus
+import com.zenkit.recorder.domain.recording.RecordingClock
+import com.zenkit.recorder.domain.recording.RecordingClockState
+import com.zenkit.recorder.domain.recording.RecordingDraft
+import com.zenkit.recorder.domain.recording.Waveform
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.io.File
+
+/**
+ * Foreground service that owns the MediaRecorder session so recording keeps running while the
+ * screen is off or the app is in the background. It publishes state through [RecorderController].
+ */
+class RecordingService : Service() {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var engine: AudioRecorderEngine? = null
+    private var clockState = RecordingClockState()
+    private var waveform: List<Float> = emptyList()
+    private var draft: RecordingDraft? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var tickerJob: Job? = null
+    private var lastNotifiedSecond = -1L
+    private var lastNotifiedStatus: RecorderStatus? = null
+    private var finishing = false
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_START -> startRecording()
+            ACTION_PAUSE -> pauseRecording()
+            ACTION_RESUME -> resumeRecording()
+            ACTION_TOGGLE -> togglePause()
+            ACTION_STOP -> stopAndSave()
+            else -> if (!RecordingClock.isActive(clockState)) stopSelf()
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun startRecording() {
+        if (RecordingClock.isActive(clockState) || finishing) return
+        try {
+            val initial = RecordingNotifier.build(this, RecorderStatus.RECORDING, 0L)
+            ServiceCompat.startForeground(
+                this,
+                RecordingNotifier.NOTIFICATION_ID,
+                initial,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+            )
+        } catch (_: Throwable) {
+            RecorderController.update {
+                it.copy(status = RecorderStatus.IDLE, elapsedMs = 0L, waveform = emptyList(), error = RecorderError.START_FAILED)
+            }
+            stopSelf()
+            return
+        }
+
+        val repository = (application as RecorderApplication).container.repository
+        val newDraft = repository.createDraft(System.currentTimeMillis())
+        val newEngine: AudioRecorderEngine = AndroidMediaRecorderEngine(applicationContext)
+        try {
+            newEngine.start(newDraft.tempFilePath)
+        } catch (_: Throwable) {
+            newEngine.release()
+            runCatching { File(newDraft.tempFilePath).delete() }
+            RecorderController.update {
+                it.copy(status = RecorderStatus.IDLE, elapsedMs = 0L, waveform = emptyList(), error = RecorderError.START_FAILED)
+            }
+            stopForegroundCompat()
+            stopSelf()
+            return
+        }
+
+        engine = newEngine
+        draft = newDraft
+        clockState = RecordingClock.start(SystemClock.elapsedRealtime())
+        waveform = emptyList()
+        lastNotifiedSecond = -1L
+        lastNotifiedStatus = null
+        acquireWakeLock()
+        RecorderController.reset()
+        RecorderController.update { it.copy(status = RecorderStatus.RECORDING) }
+        startTicker()
+    }
+
+    private fun startTicker() {
+        tickerJob?.cancel()
+        tickerJob = scope.launch {
+            while (isActive && RecordingClock.isActive(clockState)) {
+                val now = SystemClock.elapsedRealtime()
+                val status = clockState.status
+                val elapsed = RecordingClock.elapsed(clockState, now)
+                if (status == RecorderStatus.RECORDING) {
+                    val amplitude = engine?.maxAmplitude() ?: 0
+                    waveform = Waveform.append(waveform, Waveform.normalize(amplitude))
+                }
+                RecorderController.update {
+                    it.copy(status = status, elapsedMs = elapsed, waveform = waveform)
+                }
+                val second = elapsed / 1000L
+                if (second != lastNotifiedSecond || status != lastNotifiedStatus) {
+                    lastNotifiedSecond = second
+                    lastNotifiedStatus = status
+                    RecordingNotifier.update(this@RecordingService, status, elapsed)
+                }
+                delay(SAMPLE_INTERVAL_MS)
+            }
+        }
+    }
+
+    private fun pauseRecording() {
+        if (clockState.status != RecorderStatus.RECORDING) {
+            if (!RecordingClock.isActive(clockState)) stopSelf()
+            return
+        }
+        runCatching { engine?.pause() }
+        clockState = RecordingClock.pause(clockState, SystemClock.elapsedRealtime())
+        val elapsed = RecordingClock.elapsed(clockState, SystemClock.elapsedRealtime())
+        RecorderController.update { it.copy(status = RecorderStatus.PAUSED, elapsedMs = elapsed) }
+        pushNotification(RecorderStatus.PAUSED, elapsed, force = true)
+    }
+
+    private fun resumeRecording() {
+        if (clockState.status != RecorderStatus.PAUSED) {
+            if (!RecordingClock.isActive(clockState)) stopSelf()
+            return
+        }
+        runCatching { engine?.resume() }
+        clockState = RecordingClock.resume(clockState, SystemClock.elapsedRealtime())
+        val elapsed = RecordingClock.elapsed(clockState, SystemClock.elapsedRealtime())
+        RecorderController.update { it.copy(status = RecorderStatus.RECORDING, elapsedMs = elapsed) }
+        pushNotification(RecorderStatus.RECORDING, elapsed, force = true)
+    }
+
+    private fun togglePause() {
+        when (clockState.status) {
+            RecorderStatus.RECORDING -> pauseRecording()
+            RecorderStatus.PAUSED -> resumeRecording()
+            RecorderStatus.IDLE -> stopSelf()
+        }
+    }
+
+    private fun stopAndSave() {
+        if (finishing) return
+        finishing = true
+        tickerJob?.cancel()
+        tickerJob = null
+
+        val now = SystemClock.elapsedRealtime()
+        val elapsed = RecordingClock.elapsed(clockState, now)
+        val wasActive = RecordingClock.isActive(clockState)
+        val currentDraft = draft
+        val currentEngine = engine
+        clockState = RecordingClock.stop(clockState, now)
+
+        var stopFailed = false
+        if (wasActive && currentEngine != null) {
+            try {
+                currentEngine.stop()
+            } catch (_: Throwable) {
+                stopFailed = true
+            }
+            currentEngine.release()
+        } else {
+            currentEngine?.release()
+        }
+        engine = null
+        draft = null
+
+        var savedTitle: String? = null
+        var error: RecorderError? = null
+        if (currentDraft != null) {
+            val temp = File(currentDraft.tempFilePath)
+            val target = File(currentDraft.filePath)
+            val valid = !stopFailed && temp.isFile && temp.length() > 0L
+            if (valid) {
+                if (target.exists()) target.delete()
+                if (temp.renameTo(target)) {
+                    savedTitle = currentDraft.title
+                } else {
+                    temp.delete()
+                    error = RecorderError.STOP_FAILED
+                }
+            } else {
+                temp.delete()
+                error = if (elapsed >= MIN_VALID_DURATION_MS) RecorderError.STOP_FAILED else RecorderError.TOO_SHORT
+            }
+        }
+
+        releaseWakeLock()
+        waveform = emptyList()
+        RecorderController.update {
+            it.copy(
+                status = RecorderStatus.IDLE,
+                elapsedMs = 0L,
+                waveform = emptyList(),
+                savedTitle = savedTitle,
+                error = error,
+            )
+        }
+        stopForegroundCompat()
+        stopSelf()
+    }
+
+    override fun onDestroy() {
+        tickerJob?.cancel()
+        tickerJob = null
+        val currentEngine = engine
+        engine = null
+        if (currentEngine != null && !finishing) {
+            runCatching { currentEngine.stop() }
+            currentEngine.release()
+            // System-initiated teardown mid-recording: keep whatever was already recorded.
+            draft?.let { d ->
+                val temp = File(d.tempFilePath)
+                val target = File(d.filePath)
+                if (temp.isFile && temp.length() > 0L) {
+                    if (target.exists()) target.delete()
+                    if (!temp.renameTo(target)) temp.delete()
+                } else {
+                    temp.delete()
+                }
+            }
+        }
+        draft = null
+        releaseWakeLock()
+        if (RecordingClock.isActive(clockState)) {
+            clockState = RecordingClock.stop(clockState, SystemClock.elapsedRealtime())
+            RecorderController.update {
+                it.copy(status = RecorderStatus.IDLE, elapsedMs = 0L, waveform = emptyList())
+            }
+        }
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    private fun pushNotification(status: RecorderStatus, elapsedMs: Long, force: Boolean = false) {
+        val second = elapsedMs / 1000L
+        if (!force && second == lastNotifiedSecond && status == lastNotifiedStatus) return
+        lastNotifiedSecond = second
+        lastNotifiedStatus = status
+        RecordingNotifier.update(this, status, elapsedMs)
+    }
+
+    private fun acquireWakeLock() {
+        if (wakeLock?.isHeld == true) return
+        val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+        val lock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "zenkit:recording")
+        lock.setReferenceCounted(false)
+        runCatching {
+            lock.acquire(MAX_WAKE_LOCK_MS)
+            wakeLock = lock
+        }
+    }
+
+    private fun releaseWakeLock() {
+        val lock = wakeLock
+        wakeLock = null
+        runCatching { if (lock?.isHeld == true) lock.release() }
+    }
+
+    private fun stopForegroundCompat() {
+        runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
+    }
+
+    companion object {
+        const val ACTION_START = "com.zenkit.recorder.action.START"
+        const val ACTION_PAUSE = "com.zenkit.recorder.action.PAUSE"
+        const val ACTION_RESUME = "com.zenkit.recorder.action.RESUME"
+        const val ACTION_TOGGLE = "com.zenkit.recorder.action.TOGGLE"
+        const val ACTION_STOP = "com.zenkit.recorder.action.STOP"
+
+        private const val SAMPLE_INTERVAL_MS = 80L
+        private const val MIN_VALID_DURATION_MS = 1_000L
+        private const val MAX_WAKE_LOCK_MS = 6 * 60 * 60 * 1000L
+
+        fun start(context: Context) {
+            try {
+                ContextCompat.startForegroundService(
+                    context,
+                    Intent(context, RecordingService::class.java).setAction(ACTION_START),
+                )
+            } catch (_: Throwable) {
+                RecorderController.update {
+                    it.copy(status = RecorderStatus.IDLE, error = RecorderError.START_FAILED)
+                }
+            }
+        }
+
+        fun pause(context: Context) = send(context, ACTION_PAUSE)
+
+        fun resume(context: Context) = send(context, ACTION_RESUME)
+
+        fun toggle(context: Context) = send(context, ACTION_TOGGLE)
+
+        fun stop(context: Context) = send(context, ACTION_STOP)
+
+        private fun send(context: Context, action: String) {
+            runCatching { context.startService(Intent(context, RecordingService::class.java).setAction(action)) }
+        }
+    }
+}
