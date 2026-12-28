@@ -2,10 +2,19 @@ package com.zenkit.recorder.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -15,27 +24,40 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.zenkit.recorder.ui.theme.RecorderCardShape
+import com.zenkit.recorder.ui.theme.RecorderPillShape
 
 val TabularNumbers: TextStyle = TextStyle(fontFeatureSettings = "tnum")
 
 @Composable
 fun mutedContentColor(): Color = MaterialTheme.colorScheme.onSurfaceVariant
 
+/** Hairline card outline that keeps tonal cards crisp in both light and dark themes. */
+@Composable
+fun subtleCardBorder(alpha: Float = 0.75f): BorderStroke =
+    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = alpha))
+
 enum class RecorderIcon {
-    MIC, FILES, PLAY, PAUSE, STOP, REPLAY, SEARCH, CLOSE, MORE, BACK, EDIT, DELETE, SHARE, CHECK,
+    MIC, FILES, PLAY, PAUSE, STOP, REPLAY, SEARCH, CLOSE, MORE, BACK, EDIT, DELETE, SHARE, CHECK, LOCK, INFO,
 }
 
 /** Hand-drawn icons on a 24dp grid so the app does not need the extended icon pack. */
@@ -173,6 +195,32 @@ fun RecorderIconImage(
             }
 
             RecorderIcon.CHECK -> polyline(5f, 12.5f, 10f, 17.5f, 19f, 7.5f)
+
+            RecorderIcon.LOCK -> {
+                drawRoundRect(
+                    color = tint,
+                    topLeft = p(5.2f, 10.4f),
+                    size = Size(13.6f * unit, 9.6f * unit),
+                    cornerRadius = CornerRadius(2.6f * unit, 2.6f * unit),
+                    style = stroke,
+                )
+                drawArc(
+                    color = tint,
+                    startAngle = 180f,
+                    sweepAngle = 180f,
+                    useCenter = false,
+                    topLeft = p(8.2f, 4.4f),
+                    size = Size(7.6f * unit, 10f * unit),
+                    style = stroke,
+                )
+                drawCircle(tint, 1.35f * unit, p(12f, 15.2f))
+            }
+
+            RecorderIcon.INFO -> {
+                drawCircle(tint, radius = 8.4f * unit, center = p(12f, 12f), style = stroke)
+                line(12f, 11f, 12f, 16.4f)
+                drawCircle(tint, 1.15f * unit, p(12f, 7.7f))
+            }
         }
     }
 }
@@ -181,16 +229,19 @@ fun RecorderIconImage(
 fun ZenCard(
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surface,
+    shape: Shape = RecorderCardShape,
+    border: BorderStroke? = subtleCardBorder(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Card(
         modifier = modifier,
-        shape = com.zenkit.recorder.ui.theme.RecorderCardShape,
+        shape = shape,
         colors = CardDefaults.cardColors(
             containerColor = containerColor,
             contentColor = MaterialTheme.colorScheme.onSurface,
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = border,
         content = content,
     )
 }
@@ -203,12 +254,21 @@ fun PrimaryActionButton(
     enabled: Boolean = true,
     containerColor: Color = MaterialTheme.colorScheme.primary,
     contentColor: Color = MaterialTheme.colorScheme.onPrimary,
+    leadingIcon: RecorderIcon? = null,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val haptics = rememberRecorderHaptics()
     Button(
-        onClick = onClick,
-        modifier = modifier.height(54.dp),
+        onClick = {
+            haptics.tick()
+            onClick()
+        },
+        modifier = modifier
+            .height(54.dp)
+            .pressScale(interaction, RecorderMotion.PRESS_SCALE),
         enabled = enabled,
-        shape = com.zenkit.recorder.ui.theme.RecorderPillShape,
+        shape = RecorderPillShape,
+        interactionSource = interaction,
         contentPadding = PaddingValues(horizontal = 18.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor,
@@ -217,9 +277,17 @@ fun PrimaryActionButton(
             disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f),
         ),
     ) {
+        if (leadingIcon != null) {
+            RecorderIconImage(
+                icon = leadingIcon,
+                modifier = Modifier.size(20.dp),
+                tint = LocalContentColor.current,
+            )
+            Spacer(Modifier.width(8.dp))
+        }
         Text(
             text = text,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            style = MaterialTheme.typography.titleMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -233,11 +301,19 @@ fun SecondaryActionButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val haptics = rememberRecorderHaptics()
     OutlinedButton(
-        onClick = onClick,
-        modifier = modifier.height(54.dp),
+        onClick = {
+            haptics.tick()
+            onClick()
+        },
+        modifier = modifier
+            .height(54.dp)
+            .pressScale(interaction, RecorderMotion.PRESS_SCALE),
         enabled = enabled,
-        shape = com.zenkit.recorder.ui.theme.RecorderPillShape,
+        shape = RecorderPillShape,
+        interactionSource = interaction,
         contentPadding = PaddingValues(horizontal = 16.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 0.14f else 0.08f)),
         colors = ButtonDefaults.outlinedButtonColors(
@@ -250,6 +326,86 @@ fun SecondaryActionButton(
             style = MaterialTheme.typography.titleMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Pill button used inside dialogs: solid tonal fill, springy press and a light haptic tick. */
+@Composable
+fun DialogPillButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.primary,
+    contentColor: Color = MaterialTheme.colorScheme.onPrimary,
+    enabled: Boolean = true,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val haptics = rememberRecorderHaptics()
+    Box(
+        modifier = modifier
+            .height(48.dp)
+            .pressScale(interaction, 0.95f)
+            .clip(RecorderPillShape)
+            .background(if (enabled) containerColor else containerColor.copy(alpha = 0.38f))
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = {
+                    haptics.tick()
+                    onClick()
+                },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.titleMedium,
+            color = if (enabled) contentColor else contentColor.copy(alpha = 0.55f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Circular tonal icon button for headers and list overflow actions. */
+@Composable
+fun RecorderIconButton(
+    icon: RecorderIcon,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 40.dp,
+    iconSize: Dp = 22.dp,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val haptics = rememberRecorderHaptics()
+    Box(
+        modifier = modifier
+            .size(size)
+            .pressScale(interaction, 0.88f)
+            .clip(CircleShape)
+            .background(containerColor)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClickLabel = contentDescription,
+                onClick = {
+                    haptics.tick()
+                    onClick()
+                },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        RecorderIconImage(
+            icon = icon,
+            modifier = Modifier.size(iconSize),
+            tint = contentColor,
         )
     }
 }
