@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">录音机</string>
+
+    <!-- 底部导航 -->
+    <string name="tab_recorder">录音</string>
+    <string name="tab_files">文件</string>
+
+    <!-- 录音页 -->
+    <string name="recorder_title">录音机</string>
+    <string name="recorder_status_idle">准备就绪</string>
+    <string name="recorder_status_recording">正在录音</string>
+    <string name="recorder_status_paused">已暂停</string>
+    <string name="recorder_hint_idle">点击下方按钮开始录音，支持熄屏与后台录制</string>
+    <string name="recorder_hint_recording">正在录音，切到后台或熄屏也会继续</string>
+    <string name="recorder_hint_paused">录音已暂停，点击「继续」恢复录制</string>
+    <string name="recorder_start">开始录音</string>
+    <string name="recorder_pause">暂停</string>
+    <string name="recorder_resume">继续</string>
+    <string name="recorder_stop">结束并保存</string>
+    <string name="recorder_format_tag">M4A · AAC</string>
+    <string name="recorder_format_note">M4A（AAC）格式 · 保存在应用专属目录 · 卸载应用会一并删除</string>
+    <string name="recorder_privacy_note">纯本地运行，不联网、不上传任何内容</string>
+
+    <!-- 权限引导 -->
+    <string name="permission_title">需要麦克风权限</string>
+    <string name="permission_message">录音机需要使用麦克风来录制声音。所有录音只保存在本机，不会上传。</string>
+    <string name="permission_grant">允许使用麦克风</string>
+    <string name="permission_settings">前往系统设置</string>
+    <string name="permission_denied_hint">麦克风权限已被拒绝，请在系统设置中开启「麦克风」权限后再试。</string>
+
+    <!-- 录音提示 -->
+    <string name="saved_message">已保存：%1$s</string>
+    <string name="error_start_failed">无法启动录音，请检查麦克风是否被占用</string>
+    <string name="error_stop_failed">保存录音失败，请重试</string>
+    <string name="error_too_short">录音时间太短，未保存</string>
+
+    <!-- 文件列表 -->
+    <string name="files_title">录音文件</string>
+    <string name="files_count">共 %1$d 条录音</string>
+    <string name="files_search_hint">搜索录音名称</string>
+    <string name="files_empty_title">暂无录音</string>
+    <string name="files_empty_subtitle">录制的音频会保存在这里\n点击底部「录音」开始第一次录制</string>
+    <string name="files_search_empty_title">没有找到匹配的录音</string>
+    <string name="files_search_empty_subtitle">换个关键词试试</string>
+    <string name="files_meta_line">时长 %1$s · %2$s</string>
+    <string name="files_action_rename">重命名</string>
+    <string name="files_action_share">分享</string>
+    <string name="files_action_delete">删除</string>
+    <string name="files_rename_title">重命名录音</string>
+    <string name="files_rename_label">录音名称</string>
+    <string name="files_rename_hint">输入新的录音名称</string>
+    <string name="files_rename_confirm">保存</string>
+    <string name="files_rename_cancel">取消</string>
+    <string name="files_delete_title">删除录音</string>
+    <string name="files_delete_message">确定要删除「%1$s」吗？删除后无法恢复。</string>
+    <string name="files_delete_confirm">删除</string>
+    <string name="files_delete_cancel">取消</string>
+    <string name="rename_error_blank">名称不能为空</string>
+    <string name="rename_error_too_long">名称过长（最多 60 个字）</string>
+    <string name="rename_error_illegal">名称不能包含 / \\ : * ? &quot; &lt; &gt; | 等字符</string>
+    <string name="rename_error_duplicate">已存在同名的录音</string>
+    <string name="rename_failed">重命名失败</string>
+    <string name="share_title">分享录音</string>
+    <string name="share_failed">没有可用的分享应用</string>
+    <string name="delete_failed">删除失败</string>
+
+    <!-- 播放页 -->
+    <string name="player_title">播放</string>
+    <string name="player_meta_line">%1$s · %2$s · %3$s</string>
+    <string name="player_speed">倍速 %1$s</string>
+    <string name="player_rename">重命名</string>
+    <string name="player_share">分享</string>
+    <string name="player_delete">删除</string>
+    <string name="player_load_failed">无法播放该录音文件</string>
+
+    <!-- 通知栏 -->
+    <string name="recording_channel_name">录音状态</string>
+    <string name="recording_channel_description">录音进行中的常驻通知</string>
+    <string name="notification_recording">正在录音</string>
+    <string name="notification_paused">录音已暂停</string>
+    <string name="notification_text">已录制 %1$s · 点击返回录音机</string>
+    <string name="notification_action_pause">暂停</string>
+    <string name="notification_action_resume">继续</string>
+    <string name="notification_action_stop">结束并保存</string>
+</resources>
