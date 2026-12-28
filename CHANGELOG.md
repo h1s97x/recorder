@@ -19,8 +19,10 @@ The format is based on Keep a Changelog.
 - 播放页：进度条拖动、播放 / 暂停 / 重播、循环倍速、重命名 / 分享 / 删除。
 - 浅色 / 深色主题（红色主色 `#E5484D`）、悬浮胶囊底部导航、Canvas 手绘图标（不引入 material-icons-extended）。
 - 单元测试：领域层、`FileRecordingStore`、`RecordingsViewModel`、`PlayerViewModel` 共 93 项，全部通过。
+- 验证：2026-12-28 在 Android 16（API 36）模拟器（`emulator-5554`）完成一轮核心链路验收（权限引导、录音 / 暂停 / 继续 / 结束保存、退后台与熄屏后台继续录制、通知状态更新、列表、播放 / 倍速、重命名、分享面板、删除与空状态、通知点击回到录音页），未发现崩溃。
 - 中文文档：`README.md`、`docs/EXECUTION_PLAN.md`、`docs/DECISION.md`、`CHANGELOG.md`。
 
 ### Changed
 
+- 接入 ZenKit v1 统一应用图标（key = `recorder`）：Adaptive Icon 前景 / 背景层（`mipmap-xxxhdpi/ic_launcher_foreground.png`、`ic_launcher_background.png`）+ `mipmap-anydpi-v26/ic_launcher.xml` / `ic_launcher_round.xml`，完整图标作为 mdpi–xxxhdpi 传统 `ic_launcher.png` 兜底；移除占位矢量前景与占位背景色，`AndroidManifest` 的 `android:icon` / `android:roundIcon` 指向 adaptive icon。
 - `compileSdk` 采用 AGP 9 的 `compileSdk { version = release(37) { minorApiLevel = 0 } }`（`androidx.core:core-ktx` 1.19.1 的最低要求），`targetSdk` 保持 36。
