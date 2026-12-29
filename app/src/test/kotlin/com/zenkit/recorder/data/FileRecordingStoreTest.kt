@@ -324,7 +324,67 @@ class FileRecordingStoreTest {
         assertEquals(setOf("备忘.m4a", "备忘 (2).mp3", "备忘 (3).mp3"), dir.list()!!.toSet())
     }
 
-    private fun assertInvalid(expected: NameError, result: RenameResult) {        val invalid = assertIs<RenameResult.Invalid>(result, "expected Invalid($expected) but was $result")
+    @Test
+    fun loadAll_directoryPathIsRegularFile_returnsEmpty() = runTest {
+        val plain = File(dir, "not-a-dir").apply { writeText("file, not a folder") }
+        assertTrue(FileRecordingStore(plain).loadAll().isEmpty())
+    }
+
+    @Test
+    fun loadAll_ignoresSubdirectoryNamedLikeAudio() = runTest {
+        File(dir, "folder.m4a").mkdirs()
+        writeRecording("真实.m4a", modified = 1_000L)
+        assertEquals(listOf("真实"), store().loadAll().map { it.title })
+    }
+
+    @Test
+    fun createDraft_reservesTitleOfZeroByteLeftover() = runTest {
+        val timestamp = 1_700_000_000_000L
+        val base = RecordingNaming.defaultTitle(timestamp)
+        writeRecording("$base.m4a", bytes = 0, modified = 1_000L)
+
+        val draft = store().createDraft(timestamp)
+
+        assertEquals("$base (2)", draft.title)
+        assertEquals("$base (2).m4a", draft.fileName)
+    }
+
+    @Test
+    fun importAudio_dropsPathPrefixFromDisplayName() = runTest {
+        val imported = assertNotNull(
+            store().importAudio("dir/sub/会议.mp3", { ByteArrayInputStream(byteArrayOf(1, 2)) }, 5_000L),
+        )
+        assertEquals("会议", imported.title)
+        assertEquals("会议.mp3", imported.fileName)
+        assertTrue(File(dir, "会议.mp3").isFile)
+    }
+
+    @Test
+    fun importAudio_replacesStalePartFileFromPreviousRun() = runTest {
+        File(dir, "会议.mp3${FileRecordingStore.TEMP_SUFFIX}").writeBytes(byteArrayOf(9, 9, 9, 9))
+        val payload = byteArrayOf(1, 2, 3)
+
+        val imported = assertNotNull(store().importAudio("会议.mp3", { ByteArrayInputStream(payload) }, 5_000L))
+
+        assertEquals("会议", imported.title)
+        assertEquals(3L, imported.sizeBytes)
+        assertContentEquals(payload, File(dir, "会议.mp3").readBytes())
+        assertTrue(dir.list()!!.none { it.endsWith(FileRecordingStore.TEMP_SUFFIX) })
+    }
+
+    @Test
+    fun importAudio_reservesTitleOfZeroByteLeftover() = runTest {
+        writeRecording("残留.mp3", bytes = 0, modified = 1_000L)
+
+        val imported = assertNotNull(store().importAudio("残留.mp3", { ByteArrayInputStream(byteArrayOf(1)) }, 2_000L))
+
+        assertEquals("残留 (2)", imported.title)
+        assertEquals("残留 (2).mp3", imported.fileName)
+        assertEquals(0L, File(dir, "残留.mp3").length(), "the zero-byte leftover must stay untouched")
+    }
+
+    private fun assertInvalid(expected: NameError, result: RenameResult) {
+        val invalid = assertIs<RenameResult.Invalid>(result, "expected Invalid($expected) but was $result")
         val validation = NameValidation.Invalid(expected)
         assertEquals(validation, NameValidation.Invalid(invalid.error))
     }

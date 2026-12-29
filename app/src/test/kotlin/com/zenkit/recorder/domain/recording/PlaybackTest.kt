@@ -114,4 +114,34 @@ class PlaybackTest {
         assertEquals(1L, PlaybackMath.positionForProgress(1f, 1L))
         assertEquals(9L, PlaybackMath.positionForProgress(0.999f, 10L))
     }
+
+    @Test
+    fun speedFromName_resolvesEveryDeclaredEntry() {
+        for (speed in PlaybackSpeed.entries) {
+            assertEquals(speed, PlaybackSpeed.fromName(speed.name))
+        }
+    }
+
+    @Test
+    fun speedEntries_areOrderedFromSlowestToFastest() {
+        assertEquals(listOf(0.5f, 1.0f, 1.5f, 2.0f), PlaybackSpeed.entries.map { it.rate })
+        assertEquals(PlaybackSpeed.entries.size, PlaybackSpeed.entries.map { it.label }.toSet().size)
+    }
+
+    @Test
+    fun progressAndClamp_handleExtremePositions() {
+        assertEquals(1f, PlaybackMath.progress(Long.MAX_VALUE, 4_000L))
+        assertEquals(0f, PlaybackMath.progress(Long.MIN_VALUE, 4_000L))
+        assertEquals(4_000L, PlaybackMath.clampPosition(Long.MAX_VALUE, 4_000L))
+        assertEquals(0L, PlaybackMath.clampPosition(Long.MIN_VALUE, 4_000L))
+    }
+
+    @Test
+    fun positionForProgress_clampsToBoundsForLongDurations() {
+        val hour = 3_600_000L
+        assertEquals(0L, PlaybackMath.positionForProgress(0f, hour))
+        assertEquals(1_800_000L, PlaybackMath.positionForProgress(0.5f, hour))
+        assertEquals(hour, PlaybackMath.positionForProgress(1f, hour))
+        assertEquals(1L, PlaybackMath.positionForProgress(0.5f, 3L))
+    }
 }

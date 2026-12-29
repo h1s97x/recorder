@@ -7,6 +7,7 @@ import com.zenkit.recorder.domain.recording.Recording
 import com.zenkit.recorder.domain.recording.RecordingDraft
 import com.zenkit.recorder.domain.recording.RecordingRepository
 import com.zenkit.recorder.domain.recording.RenameResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -19,6 +20,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
@@ -650,6 +652,107 @@ class PlayerViewModelTest {
         viewModel.togglePlay()
         assertTrue(viewModel.state.value.isPlaying)
         assertFalse(viewModel.state.value.completed)
+        viewModel.close()
+    }
+
+    @Test
+    fun rename_repositoryCancellationIsRethrown() = runTest(dispatcher) {
+        val repo = FakeRepository(recording).apply { renameError = CancellationException("cancelled") }
+        val viewModel = PlayerViewModel(repo, FakeAudioPlayer())
+        viewModel.open(recording)
+
+        assertFailsWith<CancellationException> { viewModel.rename("新名字") }
+
+        assertEquals(recording, viewModel.state.value.recording)
+        viewModel.close()
+    }
+
+    @Test
+    fun deleteCurrent_repositoryCancellationIsRethrown() = runTest(dispatcher) {
+        val repo = FakeRepository(recording).apply { deleteError = CancellationException("cancelled") }
+        val fake = FakeAudioPlayer()
+        val viewModel = PlayerViewModel(repo, fake)
+        viewModel.open(recording)
+        val releasesBefore = fake.releaseCount
+
+        assertFailsWith<CancellationException> { viewModel.deleteCurrent() }
+
+        assertEquals(recording, viewModel.state.value.recording)
+        assertEquals(releasesBefore, fake.releaseCount, "a cancelled delete must keep the player alive")
+        viewModel.close()
+    }
+
+    @Test
+    fun focusResumedIgnoredWhenLoadFailed() = runTest(dispatcher) {
+        val fake = FakeAudioPlayer().apply { loadError = IllegalStateException("bad file") }
+        val viewModel = PlayerViewModel(FakeRepository(recording), fake)
+        viewModel.open(recording)
+        assertTrue(viewModel.state.value.loadFailed)
+
+        fake.onFocusResumed?.invoke()
+
+        assertFalse(viewModel.state.value.isPlaying)
+        assertFalse(fake.playing)
+        viewModel.close()
+    }
+
+    @Test
+    fun seekIgnoredWhenLoadFailed() = runTest(dispatcher) {
+        val fake = FakeAudioPlayer().apply { loadError = IllegalStateException("bad file") }
+        val viewModel = PlayerViewModel(FakeRepository(recording), fake)
+        viewModel.open(recording)
+
+        viewModel.seekTo(2_000L)
+
+        assertEquals(0L, viewModel.state.value.positionMs)
+        assertTrue(fake.seekCalls.isEmpty())
+        viewModel.close()
+    }
+
+    @Test
+    fun cycleSpeed_savesEachStepToStore() = runTest(dispatcher) {
+        val store = FakeSpeedStore(PlaybackSpeed.X1)
+        val viewModel = PlayerViewModel(FakeRepository(recording), FakeAudioPlayer(), speedStore = store)
+        viewModel.open(recording)
+
+        repeat(4) { viewModel.cycleSpeed() }
+
+        assertEquals(4, store.saveCount)
+        assertEquals(PlaybackSpeed.X1, store.saved)
+        assertEquals(PlaybackSpeed.X1, viewModel.state.value.speed)
+        viewModel.close()
+    }
+
+    @Test
+    fun open_negativeStoredDurationIsClampedToZero() = runTest(dispatcher) {
+        val fake = FakeAudioPlayer().apply { duration = 0L }
+        val broken = recording.copy(durationMs = -500L)
+        val viewModel = PlayerViewModel(FakeRepository(broken), fake)
+
+        viewModel.open(broken)
+        assertEquals(0L, viewModel.state.value.durationMs)
+
+        viewModel.seekTo(1_000L)
+        assertEquals(0L, viewModel.state.value.positionMs)
+        assertEquals(listOf(0L), fake.seekCalls)
+        viewModel.close()
+    }
+
+    @Test
+    fun open_afterCompletionStartsFreshForNextRecording() = runTest(dispatcher) {
+        val fake = FakeAudioPlayer().apply { duration = 6_000L }
+        val viewModel = PlayerViewModel(FakeRepository(recording), fake)
+        viewModel.open(recording)
+        fake.complete()
+        assertTrue(viewModel.state.value.completed)
+
+        val other = recording.copy(fileName = "备忘.m4a", title = "备忘", filePath = "/tmp/备忘.m4a")
+        viewModel.open(other)
+
+        val state = viewModel.state.value
+        assertFalse(state.completed)
+        assertEquals(0L, state.positionMs)
+        assertTrue(state.isPlaying)
         viewModel.close()
     }
 }

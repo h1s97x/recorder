@@ -247,4 +247,62 @@ class RecordingNamingTest {
         assertEquals(fallback, RecordingNaming.importTitle("..", ts, shanghai, prefix = "Imported"))
         assertEquals(fallback, RecordingNaming.importTitle("...", ts, shanghai, prefix = "Imported"))
     }
+
+    @Test
+    fun defaultTitle_epochZeroInUtc() {
+        assertEquals("录音_19700101_000000", RecordingNaming.defaultTitle(0L, ZoneId.of("UTC")))
+    }
+
+    @Test
+    fun uniqueTitle_trimsTrailingSpacesBeforeSuffix() {
+        val base = "会".repeat(RecordingNaming.MAX_TITLE_LENGTH - 3) + "   "
+        assertEquals(RecordingNaming.MAX_TITLE_LENGTH, base.length)
+
+        val result = RecordingNaming.uniqueTitle(base, setOf(base))
+
+        assertEquals("会".repeat(RecordingNaming.MAX_TITLE_LENGTH - 4) + " (2)", result)
+        assertEquals(RecordingNaming.MAX_TITLE_LENGTH, result.length)
+        assertIs<NameValidation.Valid>(RecordingNaming.validate(result))
+    }
+
+    @Test
+    fun validate_currentTitleIgnoresSurroundingSpaces() {
+        assertEquals(
+            NameValidation.Valid("周会"),
+            RecordingNaming.validate("  周会  ", existingTitles = setOf("周会"), currentTitle = "周会"),
+        )
+    }
+
+    @Test
+    fun validate_trimsBeforeMeasuringLength() {
+        val trimmed = "字".repeat(RecordingNaming.MAX_TITLE_LENGTH - 2)
+        val padded = " $trimmed  "
+
+        val result = RecordingNaming.validate(padded)
+
+        assertIs<NameValidation.Valid>(result)
+        assertEquals(trimmed, result.title)
+        assertTrue(padded.length > RecordingNaming.MAX_TITLE_LENGTH, "raw input exceeds the limit before trimming")
+    }
+
+    @Test
+    fun importTitle_stripsNonAudioTrailingDotSegment() {
+        val ts = Instant.parse("2026-12-28T08:30:05Z").toEpochMilli()
+        assertEquals("meeting", RecordingNaming.importTitle("meeting.v2", ts, shanghai))
+        assertEquals("meeting", RecordingNaming.importTitle("meeting.", ts, shanghai))
+    }
+
+    @Test
+    fun importTitle_trimsOuterSpacesAndKeepsInnerSpaces() {
+        val ts = Instant.parse("2026-12-28T08:30:05Z").toEpochMilli()
+        assertEquals("周会 纪要", RecordingNaming.importTitle("  周会 纪要 .mp3  ", ts, shanghai))
+    }
+
+    @Test
+    fun importTitle_fallsBackForControlCharactersInName() {
+        val ts = Instant.parse("2026-12-28T08:30:05Z").toEpochMilli()
+        val fallback = "Imported_20261228_163005"
+        assertEquals(fallback, RecordingNaming.importTitle("会议\n纪要.mp3", ts, shanghai, prefix = "Imported"))
+        assertEquals(fallback, RecordingNaming.importTitle("CON?.mp3", ts, shanghai, prefix = "Imported"))
+    }
 }

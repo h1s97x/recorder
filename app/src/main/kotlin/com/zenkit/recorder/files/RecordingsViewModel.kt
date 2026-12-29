@@ -7,6 +7,7 @@ import com.zenkit.recorder.domain.recording.Recording
 import com.zenkit.recorder.domain.recording.RecordingQuery
 import com.zenkit.recorder.domain.recording.RecordingRepository
 import com.zenkit.recorder.domain.recording.RenameResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -51,7 +52,13 @@ class RecordingsViewModel(
 
     /** Reloads the library; a failing repository keeps the previous list instead of crashing the scope. */
     private suspend fun reloadLibrary() {
-        runCatching { repository.loadAll() }.onSuccess { _all.value = it }
+        try {
+            _all.value = repository.loadAll()
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Throwable) {
+            // Keep the previous list so the screen stays usable.
+        }
     }
 
     /** Finds a loaded recording by file name, bypassing the current search filter. */
@@ -59,22 +66,41 @@ class RecordingsViewModel(
         _all.value.firstOrNull { it.fileName == fileName }
 
     /** Resolves a recording by file name, falling back to the repository when the list is not loaded yet. */
-    internal suspend fun resolveRecording(fileName: String): Recording? =
-        _all.value.firstOrNull { it.fileName == fileName }
-            ?: runCatching { repository.loadAll() }.getOrNull()?.firstOrNull { it.fileName == fileName }
+    internal suspend fun resolveRecording(fileName: String): Recording? {
+        _all.value.firstOrNull { it.fileName == fileName }?.let { return it }
+        return try {
+            repository.loadAll().firstOrNull { it.fileName == fileName }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Throwable) {
+            null
+        }
+    }
 
     fun setQuery(value: String) {
         _query.value = value
     }
 
     suspend fun rename(fileName: String, newTitle: String): RenameResult {
-        val result = runCatching { repository.rename(fileName, newTitle) }.getOrNull() ?: return RenameResult.Failed
+        val result = try {
+            repository.rename(fileName, newTitle)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Throwable) {
+            return RenameResult.Failed
+        }
         if (result is RenameResult.Success) refresh()
         return result
     }
 
     suspend fun delete(fileName: String): Boolean {
-        val deleted = runCatching { repository.delete(fileName) }.getOrDefault(false)
+        val deleted = try {
+            repository.delete(fileName)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Throwable) {
+            false
+        }
         if (deleted) refresh()
         return deleted
     }
@@ -96,6 +122,8 @@ class RecordingsViewModel(
             try {
                 val recording = try {
                     source()
+                } catch (cancel: CancellationException) {
+                    throw cancel
                 } catch (_: Throwable) {
                     null
                 }
@@ -106,8 +134,8 @@ class RecordingsViewModel(
                 }
             } finally {
                 _importing.value = false
-                onResult(imported)
             }
+            onResult(imported)
         }
     }
 
@@ -154,11 +182,16 @@ class RecordingsViewModel(
         viewModelScope.launch {
             _exporting.value = true
             val count = try {
-                source().coerceAtLeast(0)
-            } catch (_: Throwable) {
-                0
+                try {
+                    source().coerceAtLeast(0)
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Throwable) {
+                    0
+                }
+            } finally {
+                _exporting.value = false
             }
-            _exporting.value = false
             onResult(count)
         }
     }

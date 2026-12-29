@@ -174,4 +174,25 @@ class RecordingFormatterTest {
         assertEquals("Today 09:05", RecordingFormatter.formatDate(millis(2026, 12, 28, 9, 5), now, zone, Locale.ROOT))
         assertEquals("Mar 5 08:07", RecordingFormatter.formatDate(millis(2026, 3, 5, 8, 7), now, zone, Locale.ROOT))
     }
+
+    @Test
+    fun formatSize_promotesOnlyOnceThresholdIsReached() {
+        assertEquals("1023.0 KB", RecordingFormatter.formatSize(1023L * 1024L))
+        assertEquals("1.0 MB", RecordingFormatter.formatSize(1025L * 1024L))
+        assertEquals("1023.0 MB", RecordingFormatter.formatSize(1023L * 1024L * 1024L))
+        assertEquals("1.0 GB", RecordingFormatter.formatSize(1025L * 1024L * 1024L))
+    }
+
+    @Test
+    fun formatDate_chineseYesterdayAcrossYearBoundary() {
+        val now = millis(2026, 1, 1, 0, 30)
+        assertEquals("昨天 23:45", RecordingFormatter.formatDate(millis(2025, 12, 31, 23, 45), now, zone))
+    }
+
+    @Test
+    fun formatDate_firstDayOfYearWithinSameYearShowsMonthDay() {
+        val now = millis(2026, 1, 3, 9, 0)
+        assertEquals("1月1日 23:59", RecordingFormatter.formatDate(millis(2026, 1, 1, 23, 59), now, zone))
+        assertEquals("Jan 1 23:59", RecordingFormatter.formatDate(millis(2026, 1, 1, 23, 59), now, zone, Locale.US))
+    }
 }

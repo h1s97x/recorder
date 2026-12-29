@@ -8,6 +8,7 @@ import com.zenkit.recorder.domain.recording.PlaybackSpeed
 import com.zenkit.recorder.domain.recording.Recording
 import com.zenkit.recorder.domain.recording.RecordingRepository
 import com.zenkit.recorder.domain.recording.RenameResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -106,8 +107,13 @@ class PlayerViewModel(
 
     suspend fun rename(newTitle: String): RenameResult {
         val current = _state.value.recording ?: return RenameResult.NotFound
-        val result = runCatching { repository.rename(current.fileName, newTitle) }.getOrNull()
-            ?: return RenameResult.Failed
+        val result = try {
+            repository.rename(current.fileName, newTitle)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Throwable) {
+            return RenameResult.Failed
+        }
         if (result is RenameResult.Success) {
             _state.update { it.copy(recording = result.recording) }
         }
@@ -116,7 +122,13 @@ class PlayerViewModel(
 
     suspend fun deleteCurrent(): Boolean {
         val current = _state.value.recording ?: return false
-        val deleted = runCatching { repository.delete(current.fileName) }.getOrDefault(false)
+        val deleted = try {
+            repository.delete(current.fileName)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Throwable) {
+            false
+        }
         if (deleted) close()
         return deleted
     }

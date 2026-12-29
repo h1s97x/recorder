@@ -5,6 +5,7 @@ import com.zenkit.recorder.domain.recording.Recording
 import com.zenkit.recorder.domain.recording.RecordingDraft
 import com.zenkit.recorder.domain.recording.RecordingRepository
 import com.zenkit.recorder.domain.recording.RenameResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -16,6 +17,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
@@ -379,5 +381,76 @@ class RecordingsViewModelTest {
         assertFalse(deleted)
         assertEquals(listOf("保留"), viewModel.recordings.value.map { it.title })
         assertEquals(loadsBefore, repo.loadCount)
+    }
+
+    @Test
+    fun exportFrom_cancellationStopsExportingWithoutReportingResult() = runTest(dispatcher) {
+        val viewModel = RecordingsViewModel(FakeRepository(emptyList()))
+        var result: Int? = null
+
+        viewModel.exportFrom({ throw CancellationException("cancelled") }) { result = it }
+        advanceUntilIdle()
+
+        assertNull(result, "a cancelled export must not report a result")
+        assertFalse(viewModel.exporting.value)
+    }
+
+    @Test
+    fun importFrom_cancellationResetsImportingWithoutReportingResult() = runTest(dispatcher) {
+        val repo = FakeRepository(emptyList())
+        val viewModel = RecordingsViewModel(repo)
+        viewModel.refresh()
+        advanceUntilIdle()
+        val loadsBefore = repo.loadCount
+        var result: Boolean? = null
+
+        viewModel.importFrom({ throw CancellationException("cancelled") }) { result = it }
+        advanceUntilIdle()
+
+        assertNull(result, "a cancelled import must not report a result")
+        assertFalse(viewModel.importing.value)
+        assertEquals(loadsBefore, repo.loadCount)
+    }
+
+    @Test
+    fun rename_repositoryCancellationIsRethrown() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("旧名", 100L))).apply {
+            renameError = CancellationException("cancelled")
+        }
+        val viewModel = RecordingsViewModel(repo)
+        viewModel.refresh()
+        advanceUntilIdle()
+        val loadsBefore = repo.loadCount
+
+        assertFailsWith<CancellationException> { viewModel.rename("旧名.m4a", "新名") }
+        advanceUntilIdle()
+
+        assertEquals(loadsBefore, repo.loadCount)
+        assertEquals(listOf("旧名"), viewModel.recordings.value.map { it.title })
+    }
+
+    @Test
+    fun delete_repositoryCancellationIsRethrown() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("保留", 200L))).apply {
+            deleteError = CancellationException("cancelled")
+        }
+        val viewModel = RecordingsViewModel(repo)
+        viewModel.refresh()
+        advanceUntilIdle()
+        val loadsBefore = repo.loadCount
+
+        assertFailsWith<CancellationException> { viewModel.delete("保留.m4a") }
+        advanceUntilIdle()
+
+        assertEquals(loadsBefore, repo.loadCount)
+        assertEquals(listOf("保留"), viewModel.recordings.value.map { it.title })
+    }
+
+    @Test
+    fun resolveRecording_repositoryCancellationIsRethrown() = runTest(dispatcher) {
+        val repo = FakeRepository(emptyList()).apply { loadError = CancellationException("cancelled") }
+        val viewModel = RecordingsViewModel(repo)
+
+        assertFailsWith<CancellationException> { viewModel.resolveRecording("不存在.m4a") }
     }
 }

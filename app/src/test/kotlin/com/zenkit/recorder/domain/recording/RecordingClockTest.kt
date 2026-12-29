@@ -139,4 +139,11 @@ class RecordingClockTest {
         assertEquals(20_000L, restarted.segmentStartMs)
         assertEquals(500L, RecordingClock.elapsed(restarted, 20_500L))
     }
+
+    @Test
+    fun elapsed_neverFallsBelowAccumulatedWhenClockJumpsBackwards() {
+        val state = RecordingClockState(RecorderStatus.RECORDING, accumulatedMs = 1_500L, segmentStartMs = 10_000L)
+        assertEquals(1_500L, RecordingClock.elapsed(state, 9_000L))
+        assertEquals(1_750L, RecordingClock.elapsed(state, 10_250L))
+    }
 }

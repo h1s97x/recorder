@@ -70,6 +70,7 @@ import com.zenkit.recorder.domain.recording.NameError
 import com.zenkit.recorder.domain.recording.RecordingNaming
 import com.zenkit.recorder.domain.recording.RenameResult
 import com.zenkit.recorder.ui.theme.RecorderLargeShape
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -226,7 +227,14 @@ fun RenameRecordingDialog(
                 } else {
                     busy = true
                     scope.launch {
-                        when (val result = runCatching { onRename(value.text) }.getOrNull()) {
+                        val result = try {
+                            onRename(value.text)
+                        } catch (cancel: CancellationException) {
+                            throw cancel
+                        } catch (_: Throwable) {
+                            null
+                        }
+                        when (result) {
                             is RenameResult.Success -> {
                                 // Stay busy through the closing animation so confirm cannot fire twice.
                                 runCatching { onRenamed() }
@@ -394,7 +402,13 @@ fun DeleteRecordingDialog(
                     onClick = {
                         busy = true
                         scope.launch {
-                            runCatching { onConfirm() }
+                            try {
+                                onConfirm()
+                            } catch (cancel: CancellationException) {
+                                throw cancel
+                            } catch (_: Throwable) {
+                                // Close anyway; the caller already reported the failure.
+                            }
                             // busy stays true until the dialog is gone, preventing a double delete tap.
                             dismiss(true)
                         }
