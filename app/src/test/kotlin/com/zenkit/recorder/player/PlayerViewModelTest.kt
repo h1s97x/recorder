@@ -31,7 +31,10 @@ class PlayerViewModelTest {
 
     private class FakeAudioPlayer : AudioPlayer {
         override var onCompletion: (() -> Unit)? = null
+        override var onFocusPaused: (() -> Unit)? = null
+        override var onFocusResumed: (() -> Unit)? = null
         var loadError: Throwable? = null
+        var focusDenied = false
         var loadedPath: String? = null
         var playing = false
         var position = 0L
@@ -46,8 +49,10 @@ class PlayerViewModelTest {
             loadedPath = path
         }
 
-        override fun play() {
+        override fun play(): Boolean {
+            if (focusDenied) return false
             playing = true
+            return true
         }
 
         override fun pause() {
@@ -76,6 +81,16 @@ class PlayerViewModelTest {
         fun complete() {
             playing = false
             onCompletion?.invoke()
+        }
+
+        fun loseFocusTransiently() {
+            playing = false
+            onFocusPaused?.invoke()
+        }
+
+        fun regainFocus() {
+            playing = true
+            onFocusResumed?.invoke()
         }
     }
 
@@ -377,6 +392,54 @@ class PlayerViewModelTest {
         assertEquals(releasesBefore + 1, fake.releaseCount)
         assertEquals("/tmp/备忘.m4a", fake.loadedPath)
         viewModel.close()
+    }
+
+    @Test
+    fun open_deniedAudioFocusKeepsPaused() = runTest(dispatcher) {
+        val fake = FakeAudioPlayer().apply { focusDenied = true }
+        val viewModel = PlayerViewModel(FakeRepository(recording), fake)
+
+        viewModel.open(recording)
+
+        val state = viewModel.state.value
+        assertEquals(recording, state.recording)
+        assertFalse(state.isPlaying)
+        assertFalse(fake.playing)
+        assertFalse(state.loadFailed)
+
+        viewModel.togglePlay()
+        assertFalse(viewModel.state.value.isPlaying)
+        assertFalse(fake.playing)
+        viewModel.close()
+    }
+
+    @Test
+    fun focusLossPausesAndTransientRegainResumesPlayback() = runTest(dispatcher) {
+        val fake = FakeAudioPlayer()
+        val viewModel = PlayerViewModel(FakeRepository(recording), fake)
+        viewModel.open(recording)
+        assertTrue(viewModel.state.value.isPlaying)
+
+        fake.loseFocusTransiently()
+        assertFalse(viewModel.state.value.isPlaying)
+        assertFalse(fake.playing)
+
+        fake.regainFocus()
+        assertTrue(viewModel.state.value.isPlaying)
+        assertTrue(fake.playing)
+        viewModel.close()
+    }
+
+    @Test
+    fun focusResumedAfterCloseIsIgnored() = runTest(dispatcher) {
+        val fake = FakeAudioPlayer()
+        val viewModel = PlayerViewModel(FakeRepository(recording), fake)
+        viewModel.open(recording)
+        viewModel.close()
+
+        fake.regainFocus()
+
+        assertEquals(PlayerUiState(), viewModel.state.value)
     }
 
     @Test

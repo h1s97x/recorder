@@ -4,8 +4,16 @@ package com.zenkit.recorder.data
 interface AudioPlayer {
     var onCompletion: (() -> Unit)?
 
+    /** Invoked when playback was paused because another app took audio focus or audio turned noisy. */
+    var onFocusPaused: (() -> Unit)?
+
+    /** Invoked when playback resumed automatically after a transient audio focus loss. */
+    var onFocusResumed: (() -> Unit)?
+
     fun load(path: String)
-    fun play()
+
+    /** Starts playback. Returns false when audio focus was denied or the player is not ready. */
+    fun play(): Boolean
     fun pause()
     fun seekTo(positionMs: Long)
     fun setSpeed(rate: Float)

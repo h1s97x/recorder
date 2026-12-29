@@ -41,6 +41,8 @@ class PlayerViewModel(
 
     init {
         player.onCompletion = { onPlaybackCompleted() }
+        player.onFocusPaused = { onFocusPaused() }
+        player.onFocusResumed = { onFocusResumed() }
     }
 
     fun open(recording: Recording) {
@@ -123,12 +125,25 @@ class PlayerViewModel(
     }
 
     private fun startPlayback() {
-        player.play()
+        if (!player.play()) {
+            _state.update { it.copy(isPlaying = false) }
+            return
+        }
         _state.update { it.copy(isPlaying = true, completed = false) }
     }
 
     private fun onPlaybackCompleted() {
         _state.update { it.copy(isPlaying = false, positionMs = it.durationMs, completed = true) }
+    }
+
+    private fun onFocusPaused() {
+        _state.update { if (it.isPlaying) it.copy(isPlaying = false) else it }
+    }
+
+    private fun onFocusResumed() {
+        _state.update {
+            if (it.recording != null && !it.loadFailed) it.copy(isPlaying = true, completed = false) else it
+        }
     }
 
     private fun startTicker() {
