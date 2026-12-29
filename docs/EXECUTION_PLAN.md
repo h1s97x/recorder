@@ -113,6 +113,8 @@
 - [x] 播放页弹层状态迁入 `PlayerViewModel`：新增 `PlayerDialog` 枚举与 `PlayerUiState.dialog`，`showRenameDialog()` / `showDeleteDialog()` / `dismissDialog()`；`PlayerScreen` 去掉 `rememberSaveable` 弹层开关，旋转保持而进程重建 / 重开后不残留
 - [x] `AndroidRecordingExporter.exportAllTo` 每个文件写入前 `ensureActive()`（显式循环 + 取消重抛）；`AndroidAudioImporter.import` 查询显示名后、复制前补 `ensureActive()`
 - [x] 第四轮单测：`:app:testDebugUnitTest`（221 项通过，新增 8 项：播放页弹层状态机与删除 / 重命名结果、仅扩展名导入回退、重命名保留修改时间）与 `:app:assembleDebug` 通过；`verifyReleaseMetadata` 通过
+- [x] `FileRecordingStore` 的 `loadAll` / `rename` / `delete` / `importAudio` 改在 `Dispatchers.IO` 上执行，`loadAll` 逐个探测前 `ensureActive()`；避免主线程上的目录扫描、时长探测与文件复制
+- [x] 第五轮单测：`:app:testDebugUnitTest`（223 项通过，新增 2 项：时长探测与导入流复制不在调用线程执行）与 `:app:assembleDebug` 通过；`verifyReleaseMetadata` 通过
 
 ## P5 — Release
 

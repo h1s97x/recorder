@@ -35,6 +35,7 @@ The format is based on Keep a Changelog.
 - **协程取消不再被吞**：文件页 / 播放页的加载、重命名、删除与导入 / 导出、重命名与删除弹层提交在协程被取消（退出页面、配置重建）时重新抛出取消，不再把取消失败当成普通异常处理；导入 / 导出取消时经 `finally` 复位进行中状态且不回调结果，不再误报「导入失败」或「导出 0 条」，弹层提交被取消后不误报失败也不误关。
 - **播放页弹层不再残留**：播放页重命名 / 删除弹层的显隐状态从 `rememberSaveable` 迁入保留的 `PlayerViewModel` 状态（`PlayerUiState.dialog`），旋转、深色切换时保持打开，关闭播放页、打开另一条录音或进程重建后不会恢复出上一次的弹层。
 - **批量导出与导入响应取消**：`AndroidRecordingExporter.exportAllTo` 在每个文件写入前检查协程取消（`ensureActive`），取消后立即停止、不再为剩余文件创建空文档；`AndroidAudioImporter.import` 在复制前同样检查取消，已退出页面时不再落库。
+- **存储操作不再阻塞主线程**：`FileRecordingStore` 的 `loadAll` / `rename` / `delete` / `importAudio` 改在 `Dispatchers.IO` 上执行，文件页加载、时长探测（`MediaMetadataRetriever`）、重命名、删除与导入复制不再占用主线程；`loadAll` 逐个探测前检查取消，被新加载取代的旧扫描可提前结束。
 
 ## [0.0.1] - 2026-12-29
 

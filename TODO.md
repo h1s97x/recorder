@@ -74,6 +74,8 @@ ZenKit 录音机（`com.zenkit.recorder`）的完成情况、已知限制与验�
 - [x] 播放页弹层状态迁入 ViewModel：`PlayerViewModel` 新增 `PlayerDialog` 与 `PlayerUiState.dialog`（`showRenameDialog` / `showDeleteDialog` / `dismissDialog`），`PlayerScreen` 不再用 `rememberSaveable` 保存弹层开关；旋转 / 深色切换仍保持弹层打开，关闭播放页、打开另一条录音或进程重建后不再恢复出残留弹层
 - [x] 导入 / 导出取消检查点：`AndroidRecordingExporter.exportAllTo` 在写每个文件前调用 `currentCoroutineContext().ensureActive()` 并改为显式循环，取消后立即停止批量创建文档；`AndroidAudioImporter.import` 在查询显示名后、复制前补一次 `ensureActive()`；取消异常在两者中被重新抛出，不当作普通失败
 - [x] 单测补齐 8 项（213 → 221）：`PlayerViewModel` 弹层打开 / 切换 / 关闭、无打开录音时忽略、打开另一条与 `close()` 复位、删除成功关闭播放器并清空弹层、重命名失败保留弹层；`FileRecordingStore` 仅扩展名显示名回退默认导入名并保留扩展名、重命名保留修改时间
+- [x] 存储阻塞操作移出主线程：`FileRecordingStore` 的 `loadAll` / `rename` / `delete` / `importAudio` 改为在 `Dispatchers.IO` 上执行（调用方是主线程 `viewModelScope`，此前目录扫描、`MediaMetadataRetriever` 时长探测与文件复制都阻塞主线程）；`loadAll` 在逐个探测前检查协程取消，被替代的扫描可提前停下
+- [x] 单测补齐 2 项（221 → 223）：`FileRecordingStore` 的 `loadAll` 时长探测与 `importAudio` 流复制确实不在调用线程执行
 
 ## 已知限制与降级项
 
@@ -126,6 +128,7 @@ ZenKit 录音机（`com.zenkit.recorder`）的完成情况、已知限制与验�
 - [x] 2026-12-30（[Unreleased] 健壮性与边界 · 第二轮）：`:app:testDebugUnitTest` 180 项通过（新增 31 项，0 失败 / 跳过），`:app:assembleDebug` 成功（`versionName 0.0.1` / `versionCode 1`，debug APK 11,469,521 字节），`verifyReleaseMetadata` 输出 `Release metadata OK: 0.0.1 (1), 93 zh/en strings in sync, fastlane metadata for zh-CN/en-US present, CHANGELOG sections present`；`RecordingService` 复用复位与空闲 `ACTION_STOP`、导出失败清理空文档、弹层防连点与播放页弹层重建保持仅编译与单测覆盖，未上机
 - [x] 2026-12-30（[Unreleased] 健壮性与边界 · 第三轮）：`:app:testDebugUnitTest` 213 项通过（新增 33 项，0 失败 / 跳过），`:app:assembleDebug` 成功（`versionName 0.0.1` / `versionCode 1`，debug APK 11,469,521 字节），`verifyReleaseMetadata` 输出 `Release metadata OK: 0.0.1 (1), 93 zh/en strings in sync, fastlane metadata for zh-CN/en-US present, CHANGELOG sections present`；协程取消透传与导入 / 导出取消收尾仅单测覆盖，未上机
 - [x] 2026-12-30（[Unreleased] 健壮性与边界 · 第四轮）：`:app:testDebugUnitTest` 221 项通过（新增 8 项，0 失败 / 跳过），`:app:assembleDebug` 成功（`versionName 0.0.1` / `versionCode 1`，debug APK 11,469,521 字节），`verifyReleaseMetadata` 输出 `Release metadata OK: 0.0.1 (1), 93 zh/en strings in sync, fastlane metadata for zh-CN/en-US present, CHANGELOG sections present`；播放页弹层迁入 ViewModel 后旋转保持 / 进程重建不残留、批量导出取消即停、导入取消不落库仅编译与单测覆盖，未上机
+- [x] 2026-12-30（[Unreleased] 健壮性与边界 · 第五轮）：`:app:testDebugUnitTest` 223 项通过（新增 2 项，0 失败 / 跳过），`:app:assembleDebug` 成功（`versionName 0.0.1` / `versionCode 1`，debug APK 11,469,521 字节），`verifyReleaseMetadata` 输出 `Release metadata OK: 0.0.1 (1), 93 zh/en strings in sync, fastlane metadata for zh-CN/en-US present, CHANGELOG sections present`；存储改在 IO 线程执行由线程断言单测覆盖，真机卡顿改善程度未上机
 
 ### 尚未覆盖（未能验证，不视为已完成）
 
@@ -146,4 +149,5 @@ ZenKit 录音机（`com.zenkit.recorder`）的完成情况、已知限制与验�
 - [ ] 播放页重命名 / 删除弹层旋转或重建后保持打开、服务实例被新 `ACTION_START` 复用后正常开始录音、导出失败不留空文档、弹层提交后连点不重复执行——本轮只有编译与单测覆盖
 - [ ] 导入 / 导出进行中被取消（退出页面、配置重建）后状态复位、不弹出错误结果——只有单测覆盖
 - [ ] 播放页弹层在旋转 / 深色切换后保持打开，且进程被杀重建、重新打开另一条录音后不再弹出残留弹层；批量导出中途取消后不再创建剩余文档——只有编译与单测覆盖
+- [ ] 大文件库（上百条录音）打开文件页 / 重命名 / 导入时的主线程流畅度（存储已移到 IO 线程，仅单测线程断言覆盖）
 - [ ] 真机及国产 ROM 验收（后台限制、Doze）
