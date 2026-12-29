@@ -115,6 +115,7 @@
 - [x] 第四轮单测：`:app:testDebugUnitTest`（221 项通过，新增 8 项：播放页弹层状态机与删除 / 重命名结果、仅扩展名导入回退、重命名保留修改时间）与 `:app:assembleDebug` 通过；`verifyReleaseMetadata` 通过
 - [x] `FileRecordingStore` 的 `loadAll` / `rename` / `delete` / `importAudio` 改在 `Dispatchers.IO` 上执行，`loadAll` 逐个探测前 `ensureActive()`；避免主线程上的目录扫描、时长探测与文件复制
 - [x] 第五轮单测：`:app:testDebugUnitTest`（223 项通过，新增 2 项：时长探测与导入流复制不在调用线程执行）与 `:app:assembleDebug` 通过；`verifyReleaseMetadata` 通过
+- [x] 第六轮单测：`:app:testDebugUnitTest`（236 项通过，新增 13 项：`RecordingsViewModel` 导入 / 导出公共入口契约——缺省协作者、导入 / 导出异常回退、`exportAllTo` 仓库回退与复用已加载列表、`exportAudioByName` 按名解析被搜索隐藏或缺失的记录）与 `:app:assembleDebug` 通过；`verifyReleaseMetadata` 通过
 
 ## P5 — Release
 

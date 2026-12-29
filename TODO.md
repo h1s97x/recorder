@@ -76,6 +76,7 @@ ZenKit 录音机（`com.zenkit.recorder`）的完成情况、已知限制与验�
 - [x] 单测补齐 8 项（213 → 221）：`PlayerViewModel` 弹层打开 / 切换 / 关闭、无打开录音时忽略、打开另一条与 `close()` 复位、删除成功关闭播放器并清空弹层、重命名失败保留弹层；`FileRecordingStore` 仅扩展名显示名回退默认导入名并保留扩展名、重命名保留修改时间
 - [x] 存储阻塞操作移出主线程：`FileRecordingStore` 的 `loadAll` / `rename` / `delete` / `importAudio` 改为在 `Dispatchers.IO` 上执行（调用方是主线程 `viewModelScope`，此前目录扫描、`MediaMetadataRetriever` 时长探测与文件复制都阻塞主线程）；`loadAll` 在逐个探测前检查协程取消，被替代的扫描可提前停下
 - [x] 单测补齐 2 项（221 → 223）：`FileRecordingStore` 的 `loadAll` 时长探测与 `importAudio` 流复制确实不在调用线程执行
+- [x] 单测补齐 13 项（223 → 236）：`RecordingsViewModel` 公共入口契约——未配置导入器 / 导出器时立即返回 `false` / `0`；`importAudio` 成功刷新并置已加载、导入器异常不刷新；`exportAudio` 结果与参数透传、导出器异常返回失败；`exportAllTo` 未加载时回退仓库加载、已加载不重复加载、导出器异常归零；`exportAudioByName` 能解析被搜索隐藏的记录、缺失时不调用导出器。测试用 `android.net.StubUri` 仅作 `Uri` 占位，不触达框架
 
 ## 已知限制与降级项
 
@@ -129,6 +130,7 @@ ZenKit 录音机（`com.zenkit.recorder`）的完成情况、已知限制与验�
 - [x] 2026-12-30（[Unreleased] 健壮性与边界 · 第三轮）：`:app:testDebugUnitTest` 213 项通过（新增 33 项，0 失败 / 跳过），`:app:assembleDebug` 成功（`versionName 0.0.1` / `versionCode 1`，debug APK 11,469,521 字节），`verifyReleaseMetadata` 输出 `Release metadata OK: 0.0.1 (1), 93 zh/en strings in sync, fastlane metadata for zh-CN/en-US present, CHANGELOG sections present`；协程取消透传与导入 / 导出取消收尾仅单测覆盖，未上机
 - [x] 2026-12-30（[Unreleased] 健壮性与边界 · 第四轮）：`:app:testDebugUnitTest` 221 项通过（新增 8 项，0 失败 / 跳过），`:app:assembleDebug` 成功（`versionName 0.0.1` / `versionCode 1`，debug APK 11,469,521 字节），`verifyReleaseMetadata` 输出 `Release metadata OK: 0.0.1 (1), 93 zh/en strings in sync, fastlane metadata for zh-CN/en-US present, CHANGELOG sections present`；播放页弹层迁入 ViewModel 后旋转保持 / 进程重建不残留、批量导出取消即停、导入取消不落库仅编译与单测覆盖，未上机
 - [x] 2026-12-30（[Unreleased] 健壮性与边界 · 第五轮）：`:app:testDebugUnitTest` 223 项通过（新增 2 项，0 失败 / 跳过），`:app:assembleDebug` 成功（`versionName 0.0.1` / `versionCode 1`，debug APK 11,469,521 字节），`verifyReleaseMetadata` 输出 `Release metadata OK: 0.0.1 (1), 93 zh/en strings in sync, fastlane metadata for zh-CN/en-US present, CHANGELOG sections present`；存储改在 IO 线程执行由线程断言单测覆盖，真机卡顿改善程度未上机
+- [x] 2026-12-30（[Unreleased] 健壮性与边界 · 第六轮）：`:app:testDebugUnitTest` 236 项通过（新增 13 项，0 失败 / 跳过），`:app:assembleDebug` 成功（`versionName 0.0.1` / `versionCode 1`，debug APK 11,469,521 字节），`verifyReleaseMetadata` 输出 `Release metadata OK: 0.0.1 (1), 93 zh/en strings in sync, fastlane metadata for zh-CN/en-US present, CHANGELOG sections present`；本轮仅补 `RecordingsViewModel` 导入 / 导出契约单测，未改动生产代码
 
 ### 尚未覆盖（未能验证，不视为已完成）
 
