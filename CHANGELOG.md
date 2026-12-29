@@ -1,10 +1,17 @@
 # Changelog
 
-All notable changes to ZenKit Recorder will be documented in this file.
+All notable changes to Recorder will be documented in this file.
 
 The format is based on Keep a Changelog.
 
 ## [Unreleased]
+
+### Added
+
+- **播放音频焦点与耳机拔出**：`AndroidAudioPlayer` 改为需要 `Context`，播放时申请媒体音频焦点（`USAGE_MEDIA` / `CONTENT_TYPE_SPEECH`）；焦点被其他应用永久抢占或短暂打断时自动暂停并同步界面状态，短暂打断结束后自动恢复播放；另一应用压低音量（duck）时降低本应用音量；播放完成、暂停、关闭或切换录音时释放焦点。注册 `ACTION_AUDIO_BECOMING_NOISY`，播放中拔出耳机或断开蓝牙自动暂停。被拒焦点时 `play()` 返回 `false`，界面保持暂停态。
+- **录音音频焦点避让**：`RecordingService` 开始 / 继续录音时以瞬时独占方式申请焦点，被其他应用（如来电）抢占时自动暂停录音并更新通知；暂停、结束、销毁时释放焦点。
+- **英文界面（zh/en）**：新增 `values-en/strings.xml`，覆盖全部 81 条文案；默认录音名前缀（`Recording_yyyyMMdd_HHmmss`）与日期格式（`Today 16:30` / `Yesterday` / `Dec 27 16:30` / `Dec 27, 2025 16:30`）按系统语言本地化；新增 `res/xml/locales_config.xml` 并接入 `android:localeConfig`，Android 13+ 可在系统设置中单独为本应用选择语言。中文界面与默认命名保持不变。
+- **商店元数据**：新增 `fastlane/metadata/android/zh-CN` 与 `en-US` 的标题、短描述、完整描述及版本变更日志（`changelogs/1.txt`），供 F-Droid 等商店读取；同步更新 `README.md`、`TODO.md`、`docs/EXECUTION_PLAN.md` 的已知限制与完成状态。
 
 ## [0.0.1] - 2026-12-29
 
