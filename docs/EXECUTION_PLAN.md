@@ -95,6 +95,15 @@
 - [x] 桌面小组件：`RecorderWidgetProvider`（`AppWidgetProvider`）+ `res/layout/recorder_widget.xml` + `res/drawable/widget_background.xml` + `res/xml/recorder_widget_info.xml`，2×1 圆角卡片「快速录音」，点击带 `open_recorder` 标记打开 `MainActivity` 并切回录音页；浅色 / 深色独立颜色资源；zh/en 新增 3 条文案
 - [x] 版本与变更日志自动化：`verifyReleaseMetadata` 挂在 `preBuild`，校验 zh/en 文案键与占位符一致、fastlane zh-CN / en-US 元数据齐全非空、`CHANGELOG.md` 含 `[Unreleased]` 与当前版本小节
 
+## P5.9 — 健壮性与边界（[Unreleased]，纯代码修复）
+
+- [x] `RecordingsViewModel.refresh` / `importFrom` 捕获仓库异常，加载态与导入态（含回调）经 `try/finally` 保证收尾；新增 `recordingByFileName` / `resolveRecording` / `exportAudioByName`
+- [x] 文件页单条导出与重命名 / 删除弹层目标改为按文件名 `rememberSaveable`，重建后可恢复
+- [x] `RecordingNaming.uniqueTitle` 截断基名保证结果 ≤ 60 字；`RecordingFormatter.formatSize` 1023.95 提前进位、`formatDuration` 极值安全；`Waveform` NaN / 无穷值夹紧
+- [x] `FileRecordingStore.delete` / `rename` 拒绝外来文件、`.part` 与路径穿越
+- [x] `AndroidAudioPlayer` 播放 / 永久失焦时恢复满音量、`play()` 失败释放焦点；`PlayerViewModel.onFocusResumed` 不重启已完成录音
+- [x] `:app:testDebugUnitTest`（149 项通过，新增 28 项）与 `:app:assembleDebug` 通过；`verifyReleaseMetadata` 通过
+
 ## P5 — Release
 
 - [x] JVM 单元测试全部通过（93 项：领域层 56、`FileRecordingStore` 13、`RecordingsViewModel` 6、`PlayerViewModel` 18）
@@ -105,4 +114,4 @@
 - [x] zh/en i18n（界面文案、日期格式、默认录音名前缀；`values-en` + 按应用语言设置）
 - [x] 应用商店 / F-Droid 元数据（`fastlane/metadata/android`，zh-CN / en-US）
 - [x] 版本与变更日志自动化（构建前 `verifyReleaseMetadata` 任务）
-- [ ] 推送到 CNB（等用户确认）
+- [x] 推送到 CNB（2026-12-30 起每轮改动验证后以 HTTPS 推送到 `origin main`，不重写历史、不强推）

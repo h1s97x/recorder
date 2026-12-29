@@ -56,6 +56,15 @@ ZenKit 录音机（`com.zenkit.recorder`）的完成情况、已知限制与验�
 - [x] 版本与变更日志自动化：`app/build.gradle.kts` 新增 `verifyReleaseMetadata` 任务并挂在 `preBuild` 上，每次构建前校验 zh/en `strings.xml` 键双向一致、格式占位符一致（`%s/%d/%f` 与位置参数），fastlane zh-CN / en-US 的标题、短描述、完整描述与 `changelogs/<VERSION_CODE>.txt` 存在且非空，`CHANGELOG.md` 含 `[Unreleased]` 与当前 `VERSION_NAME` 小节；不通过时失败并列出全部问题
 - [x] 桌面小组件：新增 `widget/RecorderWidgetProvider`（`AppWidgetProvider`）与 `res/layout/recorder_widget.xml`、`res/drawable/widget_background.xml`、`res/xml/recorder_widget_info.xml`，「快速录音」2×1 圆角卡片，图标复用通知栏麦克风矢量并按主题色着色；点击通过 `PendingIntent` 带 `open_recorder` 标记打开 `MainActivity`（同时关闭已打开的播放页并切回录音页）；浅色 / 深色使用独立 `widget_background` / `widget_label` / `widget_accent` 颜色资源；zh/en 新增 3 条文案
 
+### 健壮性与边界（[Unreleased]）
+
+- [x] 文件库加载 / 导入异常不再卡死：`RecordingsViewModel.refresh` 与 `importFrom` 捕获仓库异常（保留原列表并结束加载 / 导入态），`_importing` 与结果回调经 `try/finally` 保证一定收尾
+- [x] 配置变更 / 进程重建不丢操作目标：文件页单条导出目标、重命名 / 删除弹层目标改为 `rememberSaveable` 保存文件名，重建后按名重新解析（`recordingByFileName` / `resolveRecording` / `exportAudioByName`），系统文件选择器返回后仍能正确导出
+- [x] 文件名与格式化边界：`RecordingNaming.uniqueTitle` 截断超长基名使去重结果不超过 60 字；`RecordingFormatter.formatSize` 在 1023.95 起提前进位（不再出现 `1024.0 KB/MB`）；`formatDuration` 处理超大时长与 `Long.MIN_VALUE`；`Waveform` 把 `NaN` 归一化为 0 并夹紧无穷值
+- [x] 删除安全：`FileRecordingStore.delete` / `rename` 只接受库内音频文件名，拒绝外来文件、`.part` 临时文件与 `../` 路径穿越
+- [x] 播放状态机：音频焦点短暂打断恢复时已完成录音不再重启播放；播放（重）开始与永久失焦时恢复满音量（曾 duck 后不再停留在低音量）；`play()` 失败释放焦点
+- [x] 单测补齐 28 项（121 → 149）：命名去重 / 导入标题、格式化极值、波形窗口与 NaN、倍速与进度边界、时钟状态、存储删除 / 重命名防护与导入去重递增、ViewModel 加载失败 / 隐藏记录查找 / 导入收尾、播放完成与失焦 / 加载失败恢复
+
 ## 已知限制与降级项
 
 - 未做列表内直接播放、波形回放、录音剪辑。
@@ -75,7 +84,7 @@ ZenKit 录音机（`com.zenkit.recorder`）的完成情况、已知限制与验�
 - [x] 应用商店 / F-Droid 元数据
 - [x] 版本与变更日志自动化（构建前 `verifyReleaseMetadata` 校验文案、fastlane 元数据与 CHANGELOG）
 - [x] 桌面小组件（「快速录音」快捷入口，点击打开录音页）
-- [ ] 推送到 CNB（等用户确认）
+- [x] 推送到 CNB（2026-12-30 起每轮改动验证后自动 push 到 `origin main`）
 - [ ] 本轮 [Unreleased] 改动的上机实测：播放 / 录音音频焦点与耳机拔出、英文界面及按应用语言切换（需设备或模拟器）
 
 ## 验证记录
@@ -103,6 +112,7 @@ ZenKit 录音机（`com.zenkit.recorder`）的完成情况、已知限制与验�
 - [x] 2026-12-29（[Unreleased] 另存与批量导出）：`:app:testDebugUnitTest` 121 项通过（新增 3 项：ViewModel 导出状态 / 计数 / 异常归零，`RecordingSharer.mimeTypeFor` 9 种扩展名映射），`:app:assembleDebug` 成功（`versionName 0.0.1` / `versionCode 1`，debug APK 11,467,331 字节）；按要求未启用模拟器 / AVD，运行期表现见下方未覆盖项
 - [x] 2026-12-29（[Unreleased] 版本与变更日志自动化）：构建日志出现 `:app:verifyReleaseMetadata` 与 `Release metadata OK: 0.0.1 (1), 90 zh/en strings in sync, fastlane metadata for zh-CN/en-US present, CHANGELOG sections present`；`:app:testDebugUnitTest` 121 项通过、`:app:assembleDebug` 成功（`versionName 0.0.1` / `versionCode 1`，debug APK 11,467,331 字节）；临时移走 `fastlane/metadata/android/en-US/title.txt` 复测，构建按预期中止并列出 `missing fastlane file: fastlane/metadata/android/en-US/title.txt`，已还原；按要求未启用模拟器 / AVD
 - [x] 2026-12-29（[Unreleased] 桌面小组件）：`:app:testDebugUnitTest` 121 项通过、`:app:assembleDebug` 成功（`versionName 0.0.1` / `versionCode 1`，debug APK 11,469,521 字节），`verifyReleaseMetadata` 输出 `93 zh/en strings in sync`；用 `aapt2 dump xmltree` 确认 APK 清单已注册 `com.zenkit.recorder.widget.RecorderWidgetProvider`（`APPWIDGET_UPDATE` + `android.appwidget.provider` 元数据）；按要求未启用模拟器 / AVD，小组件实际显示与点击跳转见下方未覆盖项
+- [x] 2026-12-30（[Unreleased] 健壮性与边界）：`:app:testDebugUnitTest` 149 项通过（新增 28 项，0 失败 / 跳过），`:app:assembleDebug` 成功（`versionName 0.0.1` / `versionCode 1`，debug APK 11,469,521 字节），`verifyReleaseMetadata` 输出 `Release metadata OK: 0.0.1 (1), 93 zh/en strings in sync, fastlane metadata for zh-CN/en-US present, CHANGELOG sections present`；`AndroidAudioPlayer` 音量复位与焦点释放、文件页 `rememberSaveable` 重建恢复仅编译与单测覆盖，未上机
 
 ### 尚未覆盖（未能验证，不视为已完成）
 

@@ -18,6 +18,16 @@ The format is based on Keep a Changelog.
 - **桌面小组件**：新增「快速录音」桌面小组件（`RecorderWidgetProvider`），2×1 圆角卡片展示麦克风图标与名称，图标复用通知栏麦克风矢量并按主题色着色，浅色 / 深色外观跟随系统（独立 `widget_background` / `widget_label` / `widget_accent` 颜色资源）；点击通过 `PendingIntent` 打开应用并切回录音页（同时关闭已打开的播放页）；`recorder_widget_info.xml` 支持横向 / 纵向调整大小，不需要额外权限。
 - **导入外部音频**：文件页标题右侧新增导入按钮，调用系统文件选择器（SAF `OpenDocument`，`audio/*`）选取外部音频；`AndroidAudioImporter` 读取显示名后由 `FileRecordingStore.importAudio` 以 `.part` 临时文件复制到应用专属目录，失败或空文件自动清理。音频库支持 `.m4a/.mp3/.wav/.ogg/.flac/.aac/.amr/.opus/.3gp` 多扩展名，重命名保留原扩展名，分享按扩展名匹配 MIME 类型；源文件名非法或缺失时回退为本地化的「导入_时间戳」（英文为 `Imported_...`）并自动去重。无需任何存储权限，列表空状态文案同步补充导入引导。
 
+### Fixed
+
+- **加载 / 导入不再卡死**：`RecordingsViewModel.refresh()` 与 `importFrom()` 捕获 `repository.loadAll()` 异常并保留上次列表，加载态与导入态（含 `importing` 与结果回调）经 `try/finally` 保证一定结束。
+- **重建不丢操作目标**：文件页的单条导出目标与重命名 / 删除弹层目标改为按文件名 `rememberSaveable` 保存，旋转、深色切换或进程重建后按名解析（`recordingByFileName` / `resolveRecording` / `exportAudioByName`）；系统「另存到…」界面返回时此前被清空的目标不再导致导出静默失败，搜索过滤隐藏的记录也能正确定位。
+- **去重标题超出长度上限**：`RecordingNaming.uniqueTitle` 先截断基名再加 ` (N)` 后缀，导入超长重名文件生成的标题不再超过 60 字从而绕过校验。
+- **文件大小进位**：`RecordingFormatter.formatSize` 在 1023.95 起提前进位到下一单位，不再显示 `1024.0 KB` / `1024.0 MB`；`formatDuration` 处理超大时长与 `Long.MIN_VALUE`。
+- **波形数值健壮性**：`Waveform` 把 `NaN` 采样归一化为 0 并夹紧无穷值。
+- **删除 / 重命名防护**：`FileRecordingStore.delete` / `rename` 只接受库内音频文件名，拒绝外来文件、`.part` 临时文件与 `../` 路径穿越。
+- **播放焦点与音量**：音频焦点短暂打断恢复时，已播放完成的录音不再被误重启；开始 / 重新播放与永久失焦时恢复满音量（此前被 duck 后可能停在低音量）；`play()` 启动失败时释放音频焦点。
+
 ## [0.0.1] - 2026-12-29
 
 ### 变更
