@@ -34,7 +34,7 @@
 adb install app/build/outputs/apk/debug/app-debug.apk
 ```
 
-应用依赖共享组件库 `com.zenkit:common`。如果本地有该库的源码，可在构建时用 `-PzenkitCommonPath=<源码路径>` 指定；也可以先把它发布到本地 Maven 仓库（`mavenLocal()`）。
+应用依赖共享组件库 `zenkit-common`（JitPack 坐标 `com.github.h1s97x:common:v0.1.0`，仓库 `https://jitpack.io`，首次解析需要联网）。如果本地有该库的源码，可在构建时用 `-PzenkitCommonPath=<源码路径>` 以源码方式一起构建。
 
 每次构建前会自动运行 `verifyReleaseMetadata` 检查：中英文文案是否一一对应且占位符一致、商店元数据文件是否齐全、`CHANGELOG.md` 是否包含当前版本条目；发现问题时构建会中止并列出具体缺失项。
 
