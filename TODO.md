@@ -64,6 +64,11 @@ ZenKit 录音机（`com.zenkit.recorder`）的完成情况、已知限制与验�
 - [x] 删除安全：`FileRecordingStore.delete` / `rename` 只接受库内音频文件名，拒绝外来文件、`.part` 临时文件与 `../` 路径穿越
 - [x] 播放状态机：音频焦点短暂打断恢复时已完成录音不再重启播放；播放（重）开始与永久失焦时恢复满音量（曾 duck 后不再停留在低音量）；`play()` 失败释放焦点
 - [x] 单测补齐 28 项（121 → 149）：命名去重 / 导入标题、格式化极值、波形窗口与 NaN、倍速与进度边界、时钟状态、存储删除 / 重命名防护与导入去重递增、ViewModel 加载失败 / 隐藏记录查找 / 导入收尾、播放完成与失焦 / 加载失败恢复
+- [x] 服务重启与空闲动作：`RecordingService.stopAndSave()` 收尾后复位 `finishing`，服务实例在 `onDestroy` 前被新的 `ACTION_START` 复用时不再提前返回跳过 `startForeground()`；空闲态收到 `ACTION_STOP` 只停止服务，不清空待消费的 `savedTitle` / `error`；`repository.createDraft()` 失败时按 `START_FAILED` 收尾并停止前台
+- [x] 失败残留清理：`AndroidRecordingExporter` 单条另存与批量导出写入失败时删除系统已创建的空文档，不再留下 0 字节文件
+- [x] 仓库 / 存储异常回退：`RecordingsViewModel` / `PlayerViewModel` 的 `rename`、`delete` / `deleteCurrent` 捕获仓库异常并返回 `RenameResult.Failed` / `false`；倍速存储读取失败回退 1.0×，保存失败仍推进当前倍速
+- [x] 弹层防连点与重建保持：`Dialogs.kt` 重命名 / 删除确认协程做异常兜底，提交成功后保持 `busy` 直到关闭动画结束，避免连点二次提交；播放页重命名 / 删除弹层开关改为 `rememberSaveable`，旋转或重建后保持打开
+- [x] 单测补齐 31 项（149 → 180）：新增 `RecorderController` 状态与一次性事件消费，ViewModel 仓库 / 倍速存储异常回退，查询空列表 / 大小写 / 排序稳定性，命名扩展名与已占后缀，格式化 1023.95 进位边界与未知 Locale，倍速循环 / 位置换算，录音时钟二次停止与重置
 
 ## 已知限制与降级项
 
@@ -113,6 +118,7 @@ ZenKit 录音机（`com.zenkit.recorder`）的完成情况、已知限制与验�
 - [x] 2026-12-29（[Unreleased] 版本与变更日志自动化）：构建日志出现 `:app:verifyReleaseMetadata` 与 `Release metadata OK: 0.0.1 (1), 90 zh/en strings in sync, fastlane metadata for zh-CN/en-US present, CHANGELOG sections present`；`:app:testDebugUnitTest` 121 项通过、`:app:assembleDebug` 成功（`versionName 0.0.1` / `versionCode 1`，debug APK 11,467,331 字节）；临时移走 `fastlane/metadata/android/en-US/title.txt` 复测，构建按预期中止并列出 `missing fastlane file: fastlane/metadata/android/en-US/title.txt`，已还原；按要求未启用模拟器 / AVD
 - [x] 2026-12-29（[Unreleased] 桌面小组件）：`:app:testDebugUnitTest` 121 项通过、`:app:assembleDebug` 成功（`versionName 0.0.1` / `versionCode 1`，debug APK 11,469,521 字节），`verifyReleaseMetadata` 输出 `93 zh/en strings in sync`；用 `aapt2 dump xmltree` 确认 APK 清单已注册 `com.zenkit.recorder.widget.RecorderWidgetProvider`（`APPWIDGET_UPDATE` + `android.appwidget.provider` 元数据）；按要求未启用模拟器 / AVD，小组件实际显示与点击跳转见下方未覆盖项
 - [x] 2026-12-30（[Unreleased] 健壮性与边界）：`:app:testDebugUnitTest` 149 项通过（新增 28 项，0 失败 / 跳过），`:app:assembleDebug` 成功（`versionName 0.0.1` / `versionCode 1`，debug APK 11,469,521 字节），`verifyReleaseMetadata` 输出 `Release metadata OK: 0.0.1 (1), 93 zh/en strings in sync, fastlane metadata for zh-CN/en-US present, CHANGELOG sections present`；`AndroidAudioPlayer` 音量复位与焦点释放、文件页 `rememberSaveable` 重建恢复仅编译与单测覆盖，未上机
+- [x] 2026-12-30（[Unreleased] 健壮性与边界 · 第二轮）：`:app:testDebugUnitTest` 180 项通过（新增 31 项，0 失败 / 跳过），`:app:assembleDebug` 成功（`versionName 0.0.1` / `versionCode 1`，debug APK 11,469,521 字节），`verifyReleaseMetadata` 输出 `Release metadata OK: 0.0.1 (1), 93 zh/en strings in sync, fastlane metadata for zh-CN/en-US present, CHANGELOG sections present`；`RecordingService` 复用复位与空闲 `ACTION_STOP`、导出失败清理空文档、弹层防连点与播放页弹层重建保持仅编译与单测覆盖，未上机
 
 ### 尚未覆盖（未能验证，不视为已完成）
 
@@ -130,4 +136,5 @@ ZenKit 录音机（`com.zenkit.recorder`）的完成情况、已知限制与验�
 - [ ] 倍速记忆跨录音重开后的实际生效路径（打开任意录音自动沿用上次倍速）——本轮只有单测与编译覆盖
 - [ ] 桌面小组件添加到桌面后的实际显示（浅色 / 深色外观、2×1 尺寸与调整大小）以及点击打开录音页并关闭播放页——本轮只有编译覆盖，未上机
 - [ ] fastlane 元数据被 F-Droid 等商店实际解析（需发布流程）
+- [ ] 播放页重命名 / 删除弹层旋转或重建后保持打开、服务实例被新 `ACTION_START` 复用后正常开始录音、导出失败不留空文档、弹层提交后连点不重复执行——本轮只有编译与单测覆盖
 - [ ] 真机及国产 ROM 验收（后台限制、Doze）

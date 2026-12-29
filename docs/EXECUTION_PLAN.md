@@ -103,6 +103,11 @@
 - [x] `FileRecordingStore.delete` / `rename` 拒绝外来文件、`.part` 与路径穿越
 - [x] `AndroidAudioPlayer` 播放 / 永久失焦时恢复满音量、`play()` 失败释放焦点；`PlayerViewModel.onFocusResumed` 不重启已完成录音
 - [x] `:app:testDebugUnitTest`（149 项通过，新增 28 项）与 `:app:assembleDebug` 通过；`verifyReleaseMetadata` 通过
+- [x] `RecordingService.stopAndSave()` 收尾后复位 `finishing`，避免实例被新 `ACTION_START` 复用时跳过 `startForeground()`；空闲态 `ACTION_STOP` 只停止服务不清空一次性事件；`createDraft()` 失败按 `START_FAILED` 收尾并停止前台
+- [x] `AndroidRecordingExporter` 单条另存与批量导出写入失败时删除系统已创建的空文档，不留 0 字节残留
+- [x] `RecordingsViewModel` / `PlayerViewModel` 的 `rename`、`delete` / `deleteCurrent` 捕获仓库异常并返回失败结果；倍速存储读取失败回退 1.0×、保存失败仍推进当前倍速
+- [x] `Dialogs.kt` 重命名 / 删除确认协程异常兜底，提交成功后保持 `busy` 至关闭动画结束防连点；`PlayerScreen` 重命名 / 删除弹层开关改为 `rememberSaveable`
+- [x] 第二轮单测：`:app:testDebugUnitTest`（180 项通过，新增 31 项，含新增 `RecorderControllerTest`）与 `:app:assembleDebug` 通过；`verifyReleaseMetadata` 通过
 
 ## P5 — Release
 
