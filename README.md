@@ -1,4 +1,4 @@
-# ZenKit 录音机（ZenKit Recorder）
+# 录音机
 
 面向国内使用习惯的 Android 原生录音机应用，全简体中文界面，纯本地运行、不联网（**不声明 `INTERNET` 权限**），无账号、无云同步、无广告、无统计，是对标 OPPO ColorOS 17 系统录音机的国产化替代，也是 ZenKit 中文化工具套件的一员。
 
