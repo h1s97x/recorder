@@ -19,6 +19,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -45,9 +46,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zenkit.recorder.R
@@ -113,10 +119,13 @@ fun RecorderScreen(
         ) {
             Text(
                 text = stringResource(R.string.recorder_title),
+                modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.headlineLarge,
                 color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.width(12.dp))
             LocalOnlyTag()
         }
         Spacer(Modifier.height(18.dp))
@@ -157,19 +166,28 @@ fun RecorderScreen(
                     animationSpec = tween(320),
                     label = "timerColor",
                 )
-                Text(
-                    text = RecordingFormatter.formatDuration(state.elapsedMs),
-                    modifier = Modifier.fillMaxWidth(),
-                    textAlign = TextAlign.Center,
-                    style = TabularNumbers.copy(
-                        fontSize = 62.sp,
-                        fontWeight = FontWeight.Light,
-                        lineHeight = 68.sp,
-                        letterSpacing = 1.sp,
-                    ),
-                    color = timerColor,
-                    maxLines = 1,
-                )
+                val timerText = RecordingFormatter.formatDuration(state.elapsedMs)
+                val timerDescription = stringResource(R.string.recorder_timer_a11y, timerText)
+                val fontScale = LocalDensity.current.fontScale
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    // Tabular digits + colons run ~4.05em wide; 4.2 leaves slack for the font.
+                    val fittedSize = (maxWidth.value / (4.2f * fontScale)).coerceIn(34f, 62f)
+                    Text(
+                        text = timerText,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics { contentDescription = timerDescription },
+                        textAlign = TextAlign.Center,
+                        style = TabularNumbers.copy(
+                            fontSize = fittedSize.sp,
+                            fontWeight = FontWeight.Light,
+                            lineHeight = (fittedSize * 1.1f).sp,
+                            letterSpacing = 1.sp,
+                        ),
+                        color = timerColor,
+                        maxLines = 1,
+                    )
+                }
                 AnimatedContent(
                     targetState = status,
                     transitionSpec = {
@@ -558,7 +576,7 @@ fun WaveformView(
     val paddingSlots = slots - visibleCount
 
     Row(
-        modifier = modifier,
+        modifier = modifier.clearAndSetSemantics { },
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

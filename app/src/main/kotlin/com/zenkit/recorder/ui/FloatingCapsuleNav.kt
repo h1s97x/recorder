@@ -7,7 +7,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -15,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -77,16 +77,19 @@ fun FloatingCapsuleNav(
                         .pressScale(interaction, 0.94f)
                         .clip(RecorderPillShape)
                         .background(container)
-                        .clickable(
+                        .selectable(
+                            selected = selected,
                             interactionSource = interaction,
                             indication = LocalIndication.current,
+                            enabled = true,
                             role = Role.Tab,
                             onClick = {
                                 if (!selected) haptics.tick()
                                 onTabSelected(tab)
                             },
                         )
-                        .padding(horizontal = 24.dp, vertical = 11.dp),
+                        // 22dp icon + 13dp * 2 keeps the touch target at 48dp.
+                        .padding(horizontal = 24.dp, vertical = 13.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     RecorderIconImage(

@@ -1,6 +1,7 @@
 package com.zenkit.recorder.files
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -12,6 +13,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,6 +28,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,6 +37,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -56,7 +61,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -122,8 +129,11 @@ fun RecordingsScreen(
         ) {
             Text(
                 text = stringResource(R.string.files_title),
+                modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.headlineLarge,
                 color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             AnimatedVisibility(
                 visible = total > 0,
@@ -133,40 +143,58 @@ fun RecordingsScreen(
                 ),
                 exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.8f),
             ) {
-                CountPill(count = total)
+                Spacer(Modifier.width(8.dp))
+                CountPill(count = if (query.isBlank()) total else recordings.size, searching = query.isNotBlank())
             }
         }
         Spacer(Modifier.height(16.dp))
         SearchBar(query = query, onQueryChange = viewModel::setQuery)
         Spacer(Modifier.height(14.dp))
 
-        when {
-            !loaded && total == 0 -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary, strokeWidth = 2.5.dp)
+        val content = when {
+            !loaded && total == 0 -> LibraryContent.LOADING
+            total == 0 -> LibraryContent.EMPTY
+            recordings.isEmpty() -> LibraryContent.NO_MATCH
+            else -> LibraryContent.LIST
+        }
+        AnimatedContent(
+            targetState = content,
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = {
+                (fadeIn(tween(240, delayMillis = 40)) + scaleIn(initialScale = 0.98f, animationSpec = tween(260))) togetherWith
+                    (fadeOut(tween(140)) + scaleOut(targetScale = 0.98f, animationSpec = tween(160)))
+            },
+            label = "libraryContent",
+        ) { state ->
+            when (state) {
+                LibraryContent.LOADING -> {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary, strokeWidth = 2.5.dp)
+                    }
                 }
-            }
-            total == 0 -> EmptyLibrary()
-            recordings.isEmpty() -> EmptySearch()
-            else -> {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(top = 2.dp, bottom = 130.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    itemsIndexed(recordings, key = { _, recording -> recording.fileName }) { index, recording ->
-                        RecordingCard(
-                            recording = recording,
-                            onClick = { onOpenPlayer(recording) },
-                            onRename = { renameTarget = recording },
-                            onShare = {
-                                if (!RecordingSharer.share(context, recording)) onMessage(R.string.share_failed)
-                            },
-                            onDelete = { deleteTarget = recording },
-                            entranceKey = query,
-                            index = index,
-                            modifier = Modifier.animateItem(),
-                        )
+                LibraryContent.EMPTY -> EmptyLibrary()
+                LibraryContent.NO_MATCH -> EmptySearch()
+                LibraryContent.LIST -> {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .imePadding(),
+                        contentPadding = PaddingValues(top = 2.dp, bottom = 130.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        itemsIndexed(recordings, key = { _, recording -> recording.fileName }) { index, recording ->
+                            RecordingCard(
+                                recording = recording,
+                                onClick = { onOpenPlayer(recording) },
+                                onRename = { renameTarget = recording },
+                                onShare = {
+                                    if (!RecordingSharer.share(context, recording)) onMessage(R.string.share_failed)
+                                },
+                                onDelete = { deleteTarget = recording },
+                                index = index,
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
                     }
                 }
             }
@@ -193,8 +221,10 @@ fun RecordingsScreen(
     }
 }
 
+private enum class LibraryContent { LOADING, EMPTY, NO_MATCH, LIST }
+
 @Composable
-private fun CountPill(count: Int) {
+private fun CountPill(count: Int, searching: Boolean) {
     val scheme = MaterialTheme.colorScheme
     Surface(
         shape = RecorderPillShape,
@@ -202,12 +232,19 @@ private fun CountPill(count: Int) {
         contentColor = scheme.onSurfaceVariant,
         border = subtleCardBorder(alpha = 0.6f),
     ) {
-        Text(
-            text = stringResource(R.string.files_count, count),
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            style = MaterialTheme.typography.labelMedium,
-            color = scheme.onSurfaceVariant,
-        )
+        AnimatedContent(
+            targetState = searching,
+            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+            label = "countLabel",
+        ) { isSearching ->
+            Text(
+                text = stringResource(if (isSearching) R.string.files_count_search else R.string.files_count, count),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.labelMedium,
+                color = scheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -217,6 +254,7 @@ private fun SearchBar(
     onQueryChange: (String) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val focusManager = LocalFocusManager.current
     var focused by remember { mutableStateOf(false) }
     val borderColor by animateColorAsState(
         targetValue = if (focused) scheme.primary.copy(alpha = 0.8f) else scheme.outlineVariant.copy(alpha = 0.8f),
@@ -261,6 +299,8 @@ private fun SearchBar(
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyMedium.copy(color = scheme.onSurface),
                 cursorBrush = SolidColor(scheme.primary),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                 modifier = Modifier
                     .fillMaxWidth()
                     .onFocusChanged { focused = it.isFocused },
@@ -275,8 +315,7 @@ private fun SearchBar(
                 icon = RecorderIcon.CLOSE,
                 contentDescription = stringResource(R.string.files_search_clear),
                 onClick = { onQueryChange("") },
-                size = 36.dp,
-                iconSize = 16.dp,
+                size = 36.dp,                iconSize = 16.dp,
                 containerColor = scheme.surfaceContainerHigh,
                 contentColor = scheme.onSurfaceVariant,
             )
@@ -291,7 +330,6 @@ private fun RecordingCard(
     onRename: () -> Unit,
     onShare: () -> Unit,
     onDelete: () -> Unit,
-    entranceKey: Any?,
     index: Int,
     modifier: Modifier = Modifier,
 ) {
@@ -300,10 +338,12 @@ private fun RecordingCard(
     val haptics = rememberRecorderHaptics()
     var menuOpen by remember { mutableStateOf(false) }
     val errorColor = scheme.error
+    val openPlayerLabel = stringResource(R.string.files_open_player)
 
     // Staggered entrance: first eight rows cascade 42ms apart, the rest join in together.
-    var appeared by remember(recording.fileName, entranceKey) { mutableStateOf(false) }
-    LaunchedEffect(recording.fileName, entranceKey) {
+    // Keyed on the file only so filtering in the search box never replays the entrance.
+    var appeared by remember(recording.fileName) { mutableStateOf(false) }
+    LaunchedEffect(recording.fileName) {
         delay(minOf(index, 7) * 42L)
         appeared = true
     }
@@ -333,6 +373,7 @@ private fun RecordingCard(
                 .clickable(
                     interactionSource = interaction,
                     indication = LocalIndication.current,
+                    onClickLabel = openPlayerLabel,
                     onClick = {
                         haptics.tick()
                         onClick()
@@ -381,7 +422,7 @@ private fun RecordingCard(
                 Text(
                     text = RecordingFormatter.formatDate(recording.createdAtMillis, System.currentTimeMillis()),
                     style = MaterialTheme.typography.bodySmall,
-                    color = mutedContentColor().copy(alpha = 0.82f),
+                    color = mutedContentColor(),
                 )
             }
             Box {

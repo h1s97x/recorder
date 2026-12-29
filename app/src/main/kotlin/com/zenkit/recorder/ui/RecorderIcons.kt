@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
@@ -370,7 +371,11 @@ fun DialogPillButton(
     }
 }
 
-/** Circular tonal icon button for headers and list overflow actions. */
+/**
+ * Circular tonal icon button for headers and list overflow actions.
+ * The touch target is always at least 48dp while the visible circle keeps [size];
+ * the ripple is clipped to that circle.
+ */
 @Composable
 fun RecorderIconButton(
     icon: RecorderIcon,
@@ -384,28 +389,40 @@ fun RecorderIconButton(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val haptics = rememberRecorderHaptics()
+    val target = if (size < 48.dp) 48.dp else size
     Box(
         modifier = modifier
-            .size(size)
-            .pressScale(interaction, 0.88f)
-            .clip(CircleShape)
-            .background(containerColor)
-            .clickable(
-                interactionSource = interaction,
-                indication = LocalIndication.current,
-                role = Role.Button,
-                onClickLabel = contentDescription,
-                onClick = {
-                    haptics.tick()
-                    onClick()
-                },
-            ),
+            .size(target)
+            .pressScale(interaction, 0.88f),
         contentAlignment = Alignment.Center,
     ) {
-        RecorderIconImage(
-            icon = icon,
-            modifier = Modifier.size(iconSize),
-            tint = contentColor,
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    role = Role.Button,
+                    onClickLabel = contentDescription,
+                    onClick = {
+                        haptics.tick()
+                        onClick()
+                    },
+                ),
         )
+        Box(
+            modifier = Modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(containerColor)
+                .indication(interaction, LocalIndication.current),
+            contentAlignment = Alignment.Center,
+        ) {
+            RecorderIconImage(
+                icon = icon,
+                modifier = Modifier.size(iconSize),
+                tint = contentColor,
+            )
+        }
     }
 }

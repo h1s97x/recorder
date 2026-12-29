@@ -31,6 +31,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -55,6 +57,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -216,6 +219,32 @@ fun RenameRecordingDialog(
         onDismiss = onDismiss,
         canDismiss = { !busy },
     ) { dismiss ->
+        val submit: () -> Unit = {
+            if (!busy) {
+                if (value.text.trim() == initialTitle) {
+                    dismiss(false)
+                } else {
+                    busy = true
+                    scope.launch {
+                        when (val result = onRename(value.text)) {
+                            is RenameResult.Success -> {
+                                busy = false
+                                onRenamed()
+                                dismiss(true)
+                            }
+                            is RenameResult.Invalid -> {
+                                error = result.error
+                                busy = false
+                            }
+                            else -> {
+                                failed = true
+                                busy = false
+                            }
+                        }
+                    }
+                }
+            }
+        }
         Text(
             text = stringResource(R.string.files_rename_title),
             style = MaterialTheme.typography.titleLarge,
@@ -236,6 +265,8 @@ fun RenameRecordingDialog(
                 failed = false
             },
             singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { submit() }),
             label = { Text(stringResource(R.string.files_rename_label)) },
             placeholder = { Text(stringResource(R.string.files_rename_hint)) },
             isError = errorMessage != null,
@@ -288,30 +319,7 @@ fun RenameRecordingDialog(
             )
             DialogPillButton(
                 text = stringResource(R.string.files_rename_confirm),
-                onClick = {
-                    if (value.text.trim() == initialTitle) {
-                        dismiss(false)
-                        return@DialogPillButton
-                    }
-                    busy = true
-                    scope.launch {
-                        when (val result = onRename(value.text)) {
-                            is RenameResult.Success -> {
-                                busy = false
-                                onRenamed()
-                                dismiss(true)
-                            }
-                            is RenameResult.Invalid -> {
-                                error = result.error
-                                busy = false
-                            }
-                            else -> {
-                                failed = true
-                                busy = false
-                            }
-                        }
-                    }
-                },
+                onClick = submit,
                 modifier = Modifier.weight(1f),
                 containerColor = scheme.primary,
                 contentColor = scheme.onPrimary,
