@@ -159,7 +159,9 @@ fun RecordingsScreen(
         }
         AnimatedContent(
             targetState = content,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .imePadding(),
             transitionSpec = {
                 (fadeIn(tween(240, delayMillis = 40)) + scaleIn(initialScale = 0.98f, animationSpec = tween(260))) togetherWith
                     (fadeOut(tween(140)) + scaleOut(targetScale = 0.98f, animationSpec = tween(160)))
@@ -176,9 +178,7 @@ fun RecordingsScreen(
                 LibraryContent.NO_MATCH -> EmptySearch()
                 LibraryContent.LIST -> {
                     LazyColumn(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .imePadding(),
+                        modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(top = 2.dp, bottom = 130.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -315,7 +315,8 @@ private fun SearchBar(
                 icon = RecorderIcon.CLOSE,
                 contentDescription = stringResource(R.string.files_search_clear),
                 onClick = { onQueryChange("") },
-                size = 36.dp,                iconSize = 16.dp,
+                size = 36.dp,
+                iconSize = 16.dp,
                 containerColor = scheme.surfaceContainerHigh,
                 contentColor = scheme.onSurfaceVariant,
             )
