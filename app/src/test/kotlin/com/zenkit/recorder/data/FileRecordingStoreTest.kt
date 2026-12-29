@@ -18,6 +18,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -405,6 +406,36 @@ class FileRecordingStoreTest {
         val success = assertIs<RenameResult.Success>(result)
         assertEquals(5_000L, success.recording.createdAtMillis)
         assertEquals(5_000L, File(dir, "改名后.m4a").lastModified())
+    }
+
+    @Test
+    fun loadAll_runsDurationProbeOffCallerThread() = runTest {
+        writeRecording("探测.m4a", modified = 1_000L)
+        val callerThread = Thread.currentThread().name
+        var probeThread: String? = null
+        val recordings = FileRecordingStore(dir) { file ->
+            probeThread = Thread.currentThread().name
+            10L
+        }.loadAll()
+
+        assertEquals(listOf("探测"), recordings.map { it.title })
+        assertNotNull(probeThread)
+        assertNotEquals(callerThread, probeThread, "blocking duration probing must not run on the caller thread")
+    }
+
+    @Test
+    fun importAudio_runsCopyOffCallerThread() = runTest {
+        val callerThread = Thread.currentThread().name
+        var openThread: String? = null
+
+        val imported = store().importAudio("会议.mp3", {
+            openThread = Thread.currentThread().name
+            ByteArrayInputStream(byteArrayOf(1, 2))
+        }, 5_000L)
+
+        assertNotNull(imported)
+        assertNotNull(openThread)
+        assertNotEquals(callerThread, openThread, "blocking stream copy must not run on the caller thread")
     }
 
     private fun assertInvalid(expected: NameError, result: RenameResult) {

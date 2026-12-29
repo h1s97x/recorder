@@ -8,12 +8,18 @@ import com.zenkit.recorder.domain.recording.RecordingNaming
 import com.zenkit.recorder.domain.recording.RecordingQuery
 import com.zenkit.recorder.domain.recording.RecordingRepository
 import com.zenkit.recorder.domain.recording.RenameResult
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.InputStream
 
 /**
  * File-backed [RecordingRepository]. Pure JVM (no Android APIs) so it can be unit tested directly.
  * Recordings live as audio files directly inside [dir]; the title is derived from the file name.
+ * Suspending operations switch to [Dispatchers.IO] because listing, probing durations and copying
+ * bytes are blocking, while callers (ViewModels, importer) invoke them from the main dispatcher.
  */
 class FileRecordingStore(
     private val dir: File,
@@ -22,12 +28,15 @@ class FileRecordingStore(
     private val durationProbe: (File) -> Long = { 0L },
 ) : RecordingRepository {
 
-    override suspend fun loadAll(): List<Recording> {
-        val files = recordingFiles() ?: return emptyList()
+    override suspend fun loadAll(): List<Recording> = withContext(Dispatchers.IO) {
+        val context = currentCoroutineContext()
+        val files = recordingFiles() ?: return@withContext emptyList()
         val recordings = files.mapNotNull { file ->
+            // Probing one file is blocking; stop a superseded scan between files.
+            context.ensureActive()
             if (file.length() <= 0L) null else toRecording(file)
         }
-        return RecordingQuery.sortByNewest(recordings)
+        RecordingQuery.sortByNewest(recordings)
     }
 
     override fun createDraft(timestampMillis: Long): RecordingDraft {
@@ -45,28 +54,36 @@ class FileRecordingStore(
         )
     }
 
-    override suspend fun rename(fileName: String, newTitle: String): RenameResult {
-        val files = recordingFiles() ?: return RenameResult.NotFound
-        val source = files.firstOrNull { it.name == fileName } ?: return RenameResult.NotFound
+    override suspend fun rename(fileName: String, newTitle: String): RenameResult = withContext(Dispatchers.IO) {
+        val files = recordingFiles() ?: return@withContext RenameResult.NotFound
+        val source = files.firstOrNull { it.name == fileName } ?: return@withContext RenameResult.NotFound
         val currentTitle = RecordingNaming.titleFor(source.name)
-        return when (val validation = RecordingNaming.validate(newTitle, existingTitles(), currentTitle)) {
+        when (val validation = RecordingNaming.validate(newTitle, existingTitles(), currentTitle)) {
             is NameValidation.Invalid -> RenameResult.Invalid(validation.error)
             is NameValidation.Valid -> {
                 val title = validation.title
-                if (title == currentTitle) return RenameResult.Success(toRecording(source))
-                val extension = RecordingNaming.extensionFor(source.name)
-                val target = File(dir, RecordingNaming.fileNameFor(title, extension))
-                if (target.exists()) return RenameResult.Invalid(NameError.DUPLICATE)
-                if (source.renameTo(target)) RenameResult.Success(toRecording(target)) else RenameResult.Failed
+                if (title == currentTitle) {
+                    RenameResult.Success(toRecording(source))
+                } else {
+                    val extension = RecordingNaming.extensionFor(source.name)
+                    val target = File(dir, RecordingNaming.fileNameFor(title, extension))
+                    if (target.exists()) {
+                        RenameResult.Invalid(NameError.DUPLICATE)
+                    } else if (source.renameTo(target)) {
+                        RenameResult.Success(toRecording(target))
+                    } else {
+                        RenameResult.Failed
+                    }
+                }
             }
         }
     }
 
-    override suspend fun delete(fileName: String): Boolean {
-        if (!isLibraryFileName(fileName)) return false
+    override suspend fun delete(fileName: String): Boolean = withContext(Dispatchers.IO) {
+        if (!isLibraryFileName(fileName)) return@withContext false
         val file = File(dir, fileName)
-        if (!file.isFile) return false
-        return file.delete()
+        if (!file.isFile) return@withContext false
+        file.delete()
     }
 
     /** Guards delete against foreign files, temp files and path traversal outside [dir]. */
@@ -77,7 +94,7 @@ class FileRecordingStore(
         displayName: String?,
         open: () -> InputStream,
         timestampMillis: Long,
-    ): Recording? {
+    ): Recording? = withContext(Dispatchers.IO) {
         dir.mkdirs()
         val extension = RecordingNaming.extensionFor(displayName)
         val title = RecordingNaming.importTitle(
@@ -87,9 +104,9 @@ class FileRecordingStore(
             existingTitles = existingTitles(),
         )
         val target = File(dir, RecordingNaming.fileNameFor(title, extension))
-        if (target.exists()) return null
+        if (target.exists()) return@withContext null
         val temp = File(dir, "${target.name}$TEMP_SUFFIX")
-        return try {
+        try {
             open().use { input ->
                 temp.outputStream().use { output -> input.copyTo(output) }
             }
