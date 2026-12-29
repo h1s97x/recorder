@@ -63,10 +63,15 @@ class FileRecordingStore(
     }
 
     override suspend fun delete(fileName: String): Boolean {
+        if (!isLibraryFileName(fileName)) return false
         val file = File(dir, fileName)
         if (!file.isFile) return false
         return file.delete()
     }
+
+    /** Guards delete against foreign files, temp files and path traversal outside [dir]. */
+    private fun isLibraryFileName(fileName: String): Boolean =
+        fileName.isNotEmpty() && File(fileName).name == fileName && RecordingNaming.isAudioFile(fileName)
 
     override suspend fun importAudio(
         displayName: String?,

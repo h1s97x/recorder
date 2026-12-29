@@ -44,10 +44,24 @@ class RecordingsViewModel(
 
     fun refresh() {
         viewModelScope.launch {
-            _all.value = repository.loadAll()
+            reloadLibrary()
             _loaded.value = true
         }
     }
+
+    /** Reloads the library; a failing repository keeps the previous list instead of crashing the scope. */
+    private suspend fun reloadLibrary() {
+        runCatching { repository.loadAll() }.onSuccess { _all.value = it }
+    }
+
+    /** Finds a loaded recording by file name, bypassing the current search filter. */
+    internal fun recordingByFileName(fileName: String): Recording? =
+        _all.value.firstOrNull { it.fileName == fileName }
+
+    /** Resolves a recording by file name, falling back to the repository when the list is not loaded yet. */
+    internal suspend fun resolveRecording(fileName: String): Recording? =
+        _all.value.firstOrNull { it.fileName == fileName }
+            ?: runCatching { repository.loadAll() }.getOrNull()?.firstOrNull { it.fileName == fileName }
 
     fun setQuery(value: String) {
         _query.value = value
@@ -78,17 +92,22 @@ class RecordingsViewModel(
     internal fun importFrom(source: suspend () -> Recording?, onResult: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
             _importing.value = true
-            val recording = try {
-                source()
-            } catch (_: Throwable) {
-                null
+            var imported = false
+            try {
+                val recording = try {
+                    source()
+                } catch (_: Throwable) {
+                    null
+                }
+                imported = recording != null
+                if (imported) {
+                    reloadLibrary()
+                    _loaded.value = true
+                }
+            } finally {
+                _importing.value = false
+                onResult(imported)
             }
-            if (recording != null) {
-                _all.value = repository.loadAll()
-                _loaded.value = true
-            }
-            _importing.value = false
-            onResult(recording != null)
         }
     }
 
@@ -100,6 +119,22 @@ class RecordingsViewModel(
             return
         }
         exportFrom({ if (exporter.exportTo(uri, recording)) 1 else 0 }) { count -> onResult(count > 0) }
+    }
+
+    /**
+     * Same as [exportAudio] but resolves the recording by file name, so the pending export survives
+     * configuration changes or process recreation while the system save dialog is open.
+     */
+    fun exportAudioByName(uri: Uri, fileName: String, onResult: (Boolean) -> Unit = {}) {
+        val exporter = exporter
+        if (exporter == null) {
+            onResult(false)
+            return
+        }
+        exportFrom({
+            val target = resolveRecording(fileName)
+            if (target != null && exporter.exportTo(uri, target)) 1 else 0
+        }) { count -> onResult(count > 0) }
     }
 
     /** Exports every recording into the folder tree [treeUri]; [onResult] receives how many files were written. */

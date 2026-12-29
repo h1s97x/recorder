@@ -5,6 +5,7 @@ import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 class RecordingNamingTest {
 
@@ -110,6 +111,48 @@ class RecordingNamingTest {
             "录音_1 (3)",
             RecordingNaming.uniqueTitle("录音_1", setOf("录音_1", "录音_1 (2)")),
         )
+    }
+
+    @Test
+    fun uniqueTitle_trimsLongBaseSoResultStaysWithinLimit() {
+        val base = "长".repeat(RecordingNaming.MAX_TITLE_LENGTH)
+        val second = RecordingNaming.uniqueTitle(base, setOf(base))
+
+        assertEquals(RecordingNaming.MAX_TITLE_LENGTH, second.length)
+        assertEquals("${base.take(RecordingNaming.MAX_TITLE_LENGTH - 4)} (2)", second)
+        assertIs<NameValidation.Valid>(RecordingNaming.validate(second))
+
+        val third = RecordingNaming.uniqueTitle(base, setOf(base, second))
+        assertEquals(RecordingNaming.MAX_TITLE_LENGTH, third.length)
+        assertTrue(third.endsWith(" (3)"))
+        assertIs<NameValidation.Valid>(RecordingNaming.validate(third))
+    }
+
+    @Test
+    fun uniqueTitle_shortBaseIsUnchangedWhenTrimmed() {
+        val base = "会".repeat(RecordingNaming.MAX_TITLE_LENGTH - 4)
+        assertEquals("$base (2)", RecordingNaming.uniqueTitle(base, setOf(base)))
+    }
+
+    @Test
+    fun importTitle_longDuplicateStaysValidAndFitsLimit() {
+        val ts = Instant.parse("2026-12-28T08:30:05Z").toEpochMilli()
+        val source = "长".repeat(RecordingNaming.MAX_TITLE_LENGTH) + ".mp3"
+        val first = RecordingNaming.importTitle(source, ts, shanghai)
+        val second = RecordingNaming.importTitle(source, ts, shanghai, existingTitles = setOf(first))
+
+        assertEquals(RecordingNaming.MAX_TITLE_LENGTH, second.length)
+        assertTrue(second.endsWith(" (2)"))
+        assertIs<NameValidation.Valid>(RecordingNaming.validate(second))
+    }
+
+    @Test
+    fun importTitle_stripsUppercaseAndDottedExtensions() {
+        val ts = Instant.parse("2026-12-28T08:30:05Z").toEpochMilli()
+        assertEquals("会议", RecordingNaming.importTitle("会议.MP3", ts, shanghai))
+        assertEquals("v1.2 纪要", RecordingNaming.importTitle("v1.2 纪要.m4a", ts, shanghai))
+        assertEquals("a.b", RecordingNaming.importTitle("a.b.mp3", ts, shanghai))
+        assertEquals("会议", RecordingNaming.importTitle("会议.OPUS", ts, shanghai))
     }
 
     @Test

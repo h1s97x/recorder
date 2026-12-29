@@ -23,7 +23,7 @@ object Waveform {
     /** Appends one clamped level, dropping the oldest samples beyond [capacity]. */
     fun append(samples: List<Float>, level: Float, capacity: Int = DEFAULT_CAPACITY): List<Float> {
         require(capacity > 0) { "capacity must be positive" }
-        val clamped = level.coerceIn(0f, 1f)
+        val clamped = clampLevel(level)
         if (samples.size >= capacity) {
             return samples.drop(samples.size - capacity + 1) + clamped
         }
@@ -32,7 +32,9 @@ object Waveform {
 
     fun appendAll(samples: List<Float>, newSamples: List<Float>, capacity: Int = DEFAULT_CAPACITY): List<Float> {
         require(capacity > 0) { "capacity must be positive" }
-        val merged = samples + newSamples.map { it.coerceIn(0f, 1f) }
+        val merged = samples + newSamples.map(::clampLevel)
         return if (merged.size > capacity) merged.drop(merged.size - capacity) else merged
     }
+
+    private fun clampLevel(level: Float): Float = if (level.isNaN()) 0f else level.coerceIn(0f, 1f)
 }

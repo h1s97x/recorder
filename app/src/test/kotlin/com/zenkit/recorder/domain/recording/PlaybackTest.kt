@@ -70,6 +70,20 @@ class PlaybackTest {
     }
 
     @Test
+    fun positionForProgress_handlesNonFiniteAndNonPositiveInput() {
+        assertEquals(0L, PlaybackMath.positionForProgress(Float.NaN, 4_000L))
+        assertEquals(4_000L, PlaybackMath.positionForProgress(Float.POSITIVE_INFINITY, 4_000L))
+        assertEquals(0L, PlaybackMath.positionForProgress(Float.NEGATIVE_INFINITY, 4_000L))
+        assertEquals(0L, PlaybackMath.positionForProgress(0.5f, -10L))
+    }
+
+    @Test
+    fun progress_handlesNegativeDurationAndZeroInputs() {
+        assertEquals(0f, PlaybackMath.progress(1_000L, -10L))
+        assertEquals(0f, PlaybackMath.progress(0L, 0L))
+    }
+
+    @Test
     fun progressAndPositionRoundTrip() {
         val duration = 123_456L
         val position = 61_728L

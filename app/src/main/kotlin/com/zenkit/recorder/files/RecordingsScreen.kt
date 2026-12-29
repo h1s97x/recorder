@@ -54,6 +54,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -109,9 +110,10 @@ fun RecordingsScreen(
     val loaded by viewModel.loaded.collectAsState()
     val importing by viewModel.importing.collectAsState()
     val exporting by viewModel.exporting.collectAsState()
-    var renameTarget by remember { mutableStateOf<Recording?>(null) }
-    var deleteTarget by remember { mutableStateOf<Recording?>(null) }
-    var exportTarget by remember { mutableStateOf<Recording?>(null) }
+    // Dialog / export targets are stored by file name so they survive rotation and process recreation.
+    var renameTargetName by rememberSaveable { mutableStateOf<String?>(null) }
+    var deleteTargetName by rememberSaveable { mutableStateOf<String?>(null) }
+    var exportTargetName by rememberSaveable { mutableStateOf<String?>(null) }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -121,10 +123,10 @@ fun RecordingsScreen(
         }
     }
     val exportOneLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/*")) { uri ->
-        val target = exportTarget
-        exportTarget = null
-        if (uri != null && target != null) {
-            viewModel.exportAudio(uri, target) { ok ->
+        val targetName = exportTargetName
+        exportTargetName = null
+        if (uri != null && targetName != null) {
+            viewModel.exportAudioByName(uri, targetName) { ok ->
                 onMessage(if (ok) R.string.export_success else R.string.export_failed)
             }
         }
@@ -244,15 +246,15 @@ fun RecordingsScreen(
                             RecordingCard(
                                 recording = recording,
                                 onClick = { onOpenPlayer(recording) },
-                                onRename = { renameTarget = recording },
+                                onRename = { renameTargetName = recording.fileName },
                                 onExport = {
-                                    exportTarget = recording
+                                    exportTargetName = recording.fileName
                                     exportOneLauncher.launch(recording.fileName)
                                 },
                                 onShare = {
                                     if (!RecordingSharer.share(context, recording)) onMessage(R.string.share_failed)
                                 },
-                                onDelete = { deleteTarget = recording },
+                                onDelete = { deleteTargetName = recording.fileName },
                                 index = index,
                                 modifier = Modifier.animateItem(),
                             )
@@ -270,23 +272,27 @@ fun RecordingsScreen(
         }
     }
 
-    renameTarget?.let { target ->
-        RenameRecordingDialog(
-            initialTitle = target.title,
-            onDismiss = { renameTarget = null },
-            onRename = { newTitle -> viewModel.rename(target.fileName, newTitle) },
-        )
+    renameTargetName?.let { name ->
+        viewModel.recordingByFileName(name)?.let { target ->
+            RenameRecordingDialog(
+                initialTitle = target.title,
+                onDismiss = { renameTargetName = null },
+                onRename = { newTitle -> viewModel.rename(target.fileName, newTitle) },
+            )
+        }
     }
-    deleteTarget?.let { target ->
-        DeleteRecordingDialog(
-            title = target.title,
-            onDismiss = { deleteTarget = null },
-            onConfirm = {
-                val deleted = viewModel.delete(target.fileName)
-                if (!deleted) onMessage(R.string.delete_failed)
-                deleted
-            },
-        )
+    deleteTargetName?.let { name ->
+        viewModel.recordingByFileName(name)?.let { target ->
+            DeleteRecordingDialog(
+                title = target.title,
+                onDismiss = { deleteTargetName = null },
+                onConfirm = {
+                    val deleted = viewModel.delete(target.fileName)
+                    if (!deleted) onMessage(R.string.delete_failed)
+                    deleted
+                },
+            )
+        }
     }
 }
 

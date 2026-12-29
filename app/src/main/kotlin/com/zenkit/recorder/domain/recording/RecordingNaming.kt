@@ -81,12 +81,14 @@ object RecordingNaming {
         return uniqueTitle(base, existingTitles)
     }
 
-    /** Returns [base] if free, otherwise `base (2)`, `base (3)` ... */
+    /** Returns [base] if free, otherwise `base (2)`, `base (3)` ... trimming [base] so the result stays within [MAX_TITLE_LENGTH]. */
     fun uniqueTitle(base: String, existingTitles: Set<String>): String {
         if (base !in existingTitles) return base
         var index = 2
         while (true) {
-            val candidate = "$base ($index)"
+            val suffix = " ($index)"
+            val trimmedBase = base.take((MAX_TITLE_LENGTH - suffix.length).coerceAtLeast(0)).trimEnd()
+            val candidate = "$trimmedBase$suffix"
             if (candidate !in existingTitles) return candidate
             index++
         }

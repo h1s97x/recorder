@@ -279,6 +279,51 @@ class FileRecordingStoreTest {
         assertFalse(File(dir, "新播客.m4a").exists())
     }
 
+    @Test
+    fun delete_ignoresForeignTempAndTraversalNames() = runTest {
+        writeRecording("可以删.m4a", modified = 1_000L)
+        File(dir, "说明.txt").writeText("keep me")
+        writeRecording("进行中.m4a.part", bytes = 8)
+        val outside = File(dir.parentFile, "recorder-outside-${dir.name}.m4a").apply { writeBytes(byteArrayOf(1)) }
+        try {
+            val store = store()
+            assertFalse(store.delete("说明.txt"))
+            assertFalse(store.delete("进行中.m4a.part"))
+            assertFalse(store.delete("../${outside.name}"))
+            assertFalse(store.delete(outside.name))
+            assertFalse(store.delete(""))
+            assertTrue(File(dir, "说明.txt").isFile)
+            assertTrue(File(dir, "进行中.m4a.part").isFile)
+            assertTrue(outside.isFile, "file outside the library directory must never be deleted")
+            assertTrue(store.delete("可以删.m4a"))
+            assertFalse(File(dir, "可以删.m4a").exists())
+        } finally {
+            outside.delete()
+        }
+    }
+
+    @Test
+    fun rename_ignoresForeignFiles() = runTest {
+        File(dir, "说明.txt").writeText("hello")
+        assertEquals(RenameResult.NotFound, store().rename("说明.txt", "新名字"))
+        assertTrue(File(dir, "说明.txt").isFile)
+    }
+
+    @Test
+    fun importAudio_normalizesUppercaseExtensionAndIncrementsDedupe() = runTest {
+        writeRecording("备忘.m4a", modified = 1_000L)
+        val store = store()
+
+        val first = assertNotNull(store.importAudio("备忘.MP3", { ByteArrayInputStream(byteArrayOf(1)) }, 2_000L))
+        assertEquals("备忘 (2)", first.title)
+        assertEquals("备忘 (2).mp3", first.fileName)
+
+        val second = assertNotNull(store.importAudio("备忘.mp3", { ByteArrayInputStream(byteArrayOf(2)) }, 3_000L))
+        assertEquals("备忘 (3)", second.title)
+        assertEquals("备忘 (3).mp3", second.fileName)
+        assertEquals(setOf("备忘.m4a", "备忘 (2).mp3", "备忘 (3).mp3"), dir.list()!!.toSet())
+    }
+
     private fun assertInvalid(expected: NameError, result: RenameResult) {        val invalid = assertIs<RenameResult.Invalid>(result, "expected Invalid($expected) but was $result")
         val validation = NameValidation.Invalid(expected)
         assertEquals(validation, NameValidation.Invalid(invalid.error))

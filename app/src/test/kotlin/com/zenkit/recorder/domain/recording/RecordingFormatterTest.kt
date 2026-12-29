@@ -54,6 +54,53 @@ class RecordingFormatterTest {
     }
 
     @Test
+    fun formatDuration_largeHoursAndExtremeInput() {
+        assertEquals("60:00:00", RecordingFormatter.formatDuration(216_000_000L))
+        assertEquals("100:00:00", RecordingFormatter.formatDuration(360_000_000L))
+        assertEquals("00:00", RecordingFormatter.formatDuration(Long.MIN_VALUE))
+    }
+
+    @Test
+    fun formatSize_promotesUnitInsteadOfRoundingUpTo1024() {
+        assertEquals("1023 B", RecordingFormatter.formatSize(1023L))
+        assertEquals("1023.5 KB", RecordingFormatter.formatSize(1024L * 1024L - 512L))
+        assertEquals("1.0 MB", RecordingFormatter.formatSize(1024L * 1024L - 1L))
+        assertEquals("1023.5 MB", RecordingFormatter.formatSize(1024L * 1024L * 1024L - 512L * 1024L))
+        assertEquals("1.0 GB", RecordingFormatter.formatSize(1024L * 1024L * 1024L - 1L))
+    }
+
+    @Test
+    fun formatSize_extremeValuesStaySafe() {
+        assertEquals("0 B", RecordingFormatter.formatSize(Long.MIN_VALUE))
+        assertEquals("8192.0 GB", RecordingFormatter.formatSize(8L * 1024L * 1024L * 1024L * 1024L))
+    }
+
+    @Test
+    fun formatDate_leapDayAndYearBoundary() {
+        assertEquals(
+            "昨天 23:59",
+            RecordingFormatter.formatDate(millis(2024, 2, 29, 23, 59), millis(2024, 3, 1, 0, 5), zone),
+        )
+        assertEquals(
+            "2月29日 08:00",
+            RecordingFormatter.formatDate(millis(2024, 2, 29, 8, 0), millis(2024, 3, 2, 12, 0), zone),
+        )
+        assertEquals(
+            "Feb 29, 2024 08:00",
+            RecordingFormatter.formatDate(millis(2024, 2, 29, 8, 0), millis(2025, 3, 2, 12, 0), zone, Locale.US),
+        )
+    }
+
+    @Test
+    fun formatDate_englishYesterdayAcrossYearBoundary() {
+        val now = millis(2026, 1, 1, 0, 30)
+        assertEquals(
+            "Yesterday 23:45",
+            RecordingFormatter.formatDate(millis(2025, 12, 31, 23, 45), now, zone, Locale.US),
+        )
+    }
+
+    @Test
     fun formatDate_today() {
         val now = millis(2026, 12, 28, 16, 30)
         assertEquals("今天 09:05", RecordingFormatter.formatDate(millis(2026, 12, 28, 9, 5), now, zone))

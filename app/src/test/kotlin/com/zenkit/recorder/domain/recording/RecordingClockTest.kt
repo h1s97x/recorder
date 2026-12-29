@@ -83,6 +83,30 @@ class RecordingClockTest {
     }
 
     @Test
+    fun stop_fromIdleOrPausedKeepsElapsedAndResetsSegment() {
+        assertEquals(
+            RecordingClockState(RecorderStatus.IDLE, 0L, 0L),
+            RecordingClock.stop(RecordingClockState(), 5_000L),
+        )
+        val paused = RecordingClock.pause(RecordingClock.start(1_000L), 4_000L)
+        val stopped = RecordingClock.stop(paused, 9_000L)
+        assertEquals(RecorderStatus.IDLE, stopped.status)
+        assertEquals(3_000L, stopped.accumulatedMs)
+        assertEquals(0L, stopped.segmentStartMs)
+        assertEquals(3_000L, RecordingClock.elapsed(stopped, 99_000L))
+    }
+
+    @Test
+    fun startAfterStopBeginsFreshAtZero() {
+        val stopped = RecordingClock.stop(RecordingClock.start(0L), 5_000L)
+        assertFalse(RecordingClock.isActive(stopped))
+        val restarted = RecordingClock.start(10_000L)
+        assertEquals(0L, RecordingClock.elapsed(restarted, 10_000L))
+        assertEquals(1_200L, RecordingClock.elapsed(restarted, 11_200L))
+        assertTrue(RecordingClock.isActive(restarted))
+    }
+
+    @Test
     fun elapsed_clampsNegativeSegment() {
         val state = RecordingClock.start(10_000L)
         assertEquals(0L, RecordingClock.elapsed(state, 9_000L))

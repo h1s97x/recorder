@@ -67,6 +67,40 @@ class WaveformTest {
     }
 
     @Test
+    fun append_whenListExceedsCapacityKeepsOnlyNewest() {
+        val overflowing = listOf(0.1f, 0.2f, 0.3f, 0.4f, 0.5f)
+        assertEquals(listOf(0.4f, 0.5f, 0.9f), Waveform.append(overflowing, 0.9f, capacity = 3))
+        assertEquals(listOf(0.9f), Waveform.append(overflowing, 0.9f, capacity = 1))
+    }
+
+    @Test
+    fun append_treatsNaNAsSilenceAndClampsInfinities() {
+        assertEquals(listOf(0f), Waveform.append(emptyList(), Float.NaN, capacity = 2))
+        assertEquals(listOf(1f), Waveform.append(emptyList(), Float.POSITIVE_INFINITY, capacity = 2))
+        assertEquals(listOf(0f), Waveform.append(emptyList(), Float.NEGATIVE_INFINITY, capacity = 2))
+        assertEquals(
+            listOf(0f, 1f),
+            Waveform.appendAll(emptyList(), listOf(Float.NaN, Float.POSITIVE_INFINITY), capacity = 4),
+        )
+    }
+
+    @Test
+    fun appendAll_newSamplesLargerThanCapacityKeepsNewest() {
+        assertEquals(
+            listOf(0.3f, 0.4f, 0.5f),
+            Waveform.appendAll(listOf(0.1f), listOf(0.2f, 0.3f, 0.4f, 0.5f), capacity = 3),
+        )
+        assertEquals(listOf(0.3f), Waveform.appendAll(emptyList(), listOf(0.1f, 0.2f, 0.3f), capacity = 1))
+    }
+
+    @Test
+    fun appendAll_emptyInputPreservesExistingSamples() {
+        val existing = listOf(0.1f, 0.2f)
+        assertEquals(existing, Waveform.appendAll(existing, emptyList(), capacity = 4))
+        assertEquals(existing, Waveform.appendAll(existing, emptyList(), capacity = 2))
+    }
+
+    @Test
     fun append_requiresPositiveCapacity() {
         assertFailsWith<IllegalArgumentException> { Waveform.append(emptyList(), 0.5f, capacity = 0) }
         assertFailsWith<IllegalArgumentException> { Waveform.appendAll(emptyList(), listOf(0.5f), capacity = -1) }

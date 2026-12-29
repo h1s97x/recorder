@@ -18,6 +18,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import java.io.InputStream
 
@@ -40,9 +41,11 @@ class RecordingsViewModelTest {
             }
         }
         var deleteResult: Boolean? = null
+        var loadError: Throwable? = null
 
         override suspend fun loadAll(): List<Recording> {
             loadCount++
+            loadError?.let { throw it }
             return items.toList()
         }
 
@@ -241,6 +244,78 @@ class RecordingsViewModelTest {
         assertTrue(exportingDuring)
         assertEquals(3, result)
         assertFalse(viewModel.exporting.value)
+    }
+
+    @Test
+    fun refresh_failureStillMarksLoadedAndKeepsPreviousList() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("保留", 100L)))
+        val viewModel = RecordingsViewModel(repo)
+        viewModel.refresh()
+        advanceUntilIdle()
+        assertTrue(viewModel.loaded.value)
+
+        repo.loadError = IllegalStateException("io broken")
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertTrue(viewModel.loaded.value, "must not stay stuck on loading")
+        assertEquals(listOf("保留"), viewModel.recordings.value.map { it.title })
+
+        val fresh = RecordingsViewModel(repo)
+        fresh.refresh()
+        advanceUntilIdle()
+        assertTrue(fresh.loaded.value)
+        assertEquals(emptyList(), fresh.recordings.value)
+    }
+
+    @Test
+    fun importFrom_loadFailureStillFinishesAndReportsSuccess() = runTest(dispatcher) {
+        val repo = FakeRepository(emptyList())
+        val viewModel = RecordingsViewModel(repo)
+        viewModel.refresh()
+        advanceUntilIdle()
+        repo.loadError = IllegalStateException("io broken")
+        var result: Boolean? = null
+
+        viewModel.importFrom({ recording("导入", 500L) }) { result = it }
+        advanceUntilIdle()
+
+        assertEquals(true, result)
+        assertFalse(viewModel.importing.value, "import spinner must stop even when refresh fails")
+        assertTrue(viewModel.loaded.value)
+    }
+
+    @Test
+    fun recordingByFileName_findsRecordsHiddenBySearch() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("周会", 200L), recording("照片", 100L)))
+        val viewModel = RecordingsViewModel(repo)
+        viewModel.refresh()
+        advanceUntilIdle()
+        viewModel.setQuery("周")
+        advanceUntilIdle()
+
+        assertTrue(viewModel.recordings.value.none { it.fileName == "照片.m4a" })
+        assertEquals("照片.m4a", viewModel.recordingByFileName("照片.m4a")?.fileName)
+        assertNull(viewModel.recordingByFileName("不存在.m4a"))
+    }
+
+    @Test
+    fun resolveRecording_prefersLoadedListAndFallsBackToRepository() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("已有", 100L)))
+        val viewModel = RecordingsViewModel(repo)
+        viewModel.refresh()
+        advanceUntilIdle()
+        val loadsBefore = repo.loadCount
+
+        assertEquals("已有", viewModel.resolveRecording("已有.m4a")?.title)
+        assertEquals(loadsBefore, repo.loadCount, "loaded list should satisfy the lookup")
+
+        repo.items += recording("新入库", 200L)
+        assertEquals("新入库", viewModel.resolveRecording("新入库.m4a")?.title)
+        assertNull(viewModel.resolveRecording("不存在.m4a"))
+
+        repo.loadError = IllegalStateException("io broken")
+        assertNull(viewModel.resolveRecording("另一个.m4a"))
     }
 
     @Test

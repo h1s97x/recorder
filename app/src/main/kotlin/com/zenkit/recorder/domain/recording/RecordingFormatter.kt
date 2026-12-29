@@ -30,11 +30,14 @@ object RecordingFormatter {
     fun formatSize(bytes: Long): String {
         val value = bytes.coerceAtLeast(0L)
         if (value < 1024L) return "$value B"
-        val kb = value / 1024.0
-        if (kb < 1024.0) return oneDecimal(kb) + " KB"
-        val mb = kb / 1024.0
-        if (mb < 1024.0) return oneDecimal(mb) + " MB"
-        return oneDecimal(mb / 1024.0) + " GB"
+        var scaled = value / 1024.0
+        var index = 0
+        // Promote a unit early when one decimal place would round the value up to `1024.0`.
+        while (index < SIZE_UNITS.lastIndex && scaled >= UNIT_ROUND_UP) {
+            scaled /= 1024.0
+            index++
+        }
+        return oneDecimal(scaled) + " " + SIZE_UNITS[index]
     }
 
     /**
@@ -64,6 +67,9 @@ object RecordingFormatter {
             }
         }
     }
+
+    private const val UNIT_ROUND_UP = 1023.95
+    private val SIZE_UNITS = listOf("KB", "MB", "GB")
 
     private fun oneDecimal(value: Double): String = String.format(Locale.ROOT, "%.1f", value)
 }
