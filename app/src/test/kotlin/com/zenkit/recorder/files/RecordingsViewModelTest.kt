@@ -1,5 +1,7 @@
 package com.zenkit.recorder.files
 
+import android.net.StubUri
+import android.net.Uri
 import com.zenkit.recorder.domain.recording.NameError
 import com.zenkit.recorder.domain.recording.Recording
 import com.zenkit.recorder.domain.recording.RecordingDraft
@@ -69,6 +71,43 @@ class RecordingsViewModelTest {
         override suspend fun importAudio(displayName: String?, open: () -> InputStream, timestampMillis: Long): Recording? =
             error("not used")
     }
+
+    private class FakeImporter(
+        var result: Recording? = null,
+        var error: Throwable? = null,
+    ) : AudioImporter {
+        var calls = 0
+
+        override suspend fun import(uri: Uri): Recording? {
+            calls++
+            error?.let { throw it }
+            return result
+        }
+    }
+
+    private class FakeExporter(
+        var singleResult: Boolean = true,
+        var batchResult: Int = 0,
+        var singleError: Throwable? = null,
+        var batchError: Throwable? = null,
+    ) : RecordingExporter {
+        val exportedSingle = mutableListOf<Recording>()
+        val batchLists = mutableListOf<List<Recording>>()
+
+        override suspend fun exportTo(uri: Uri, recording: Recording): Boolean {
+            singleError?.let { throw it }
+            exportedSingle += recording
+            return singleResult
+        }
+
+        override suspend fun exportAllTo(treeUri: Uri, recordings: List<Recording>): Int {
+            batchError?.let { throw it }
+            batchLists += recordings
+            return batchResult
+        }
+    }
+
+    private val stubUri: Uri = StubUri()
 
     private fun recording(title: String, createdAt: Long) = Recording(
         fileName = "$title.m4a",
@@ -452,5 +491,208 @@ class RecordingsViewModelTest {
         val viewModel = RecordingsViewModel(repo)
 
         assertFailsWith<CancellationException> { viewModel.resolveRecording("不存在.m4a") }
+    }
+
+    @Test
+    fun importAudio_withoutImporterReportsFalseImmediately() = runTest(dispatcher) {
+        val viewModel = RecordingsViewModel(FakeRepository(emptyList()))
+        var result: Boolean? = null
+
+        viewModel.importAudio(stubUri) { result = it }
+
+        assertEquals(false, result)
+        assertFalse(viewModel.importing.value)
+    }
+
+    @Test
+    fun importAudio_withImporterRefreshesLibraryAndReportsSuccess() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("已有", 100L)))
+        val imported = recording("导入", 300L)
+        val importer = FakeImporter(result = imported)
+        val viewModel = RecordingsViewModel(repo, importer = importer)
+        var result: Boolean? = null
+
+        viewModel.importAudio(stubUri) { result = it }
+        advanceUntilIdle()
+
+        assertEquals(1, importer.calls)
+        assertEquals(true, result)
+        assertEquals(1, repo.loadCount)
+        assertTrue(viewModel.loaded.value)
+        assertFalse(viewModel.importing.value)
+    }
+
+    @Test
+    fun importAudio_importerExceptionReportsFalseWithoutRefreshing() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("已有", 100L)))
+        val importer = FakeImporter(error = IllegalStateException("copy failed"))
+        val viewModel = RecordingsViewModel(repo, importer = importer)
+        var result: Boolean? = null
+
+        viewModel.importAudio(stubUri) { result = it }
+        advanceUntilIdle()
+
+        assertEquals(1, importer.calls)
+        assertEquals(false, result)
+        assertEquals(0, repo.loadCount)
+        assertFalse(viewModel.importing.value)
+    }
+
+    @Test
+    fun exportAudio_withoutExporterReportsFalseImmediately() = runTest(dispatcher) {
+        val viewModel = RecordingsViewModel(FakeRepository(emptyList()))
+        var result: Boolean? = null
+
+        viewModel.exportAudio(stubUri, recording("单条", 100L)) { result = it }
+
+        assertEquals(false, result)
+        assertFalse(viewModel.exporting.value)
+    }
+
+    @Test
+    fun exportAudio_withExporterReportsOutcomeAndPassesRecording() = runTest(dispatcher) {
+        val target = recording("单条", 100L)
+        val exporter = FakeExporter(singleResult = true)
+        val viewModel = RecordingsViewModel(FakeRepository(emptyList()), exporter = exporter)
+        var result: Boolean? = null
+
+        viewModel.exportAudio(stubUri, target) { result = it }
+        advanceUntilIdle()
+
+        assertEquals(true, result)
+        assertEquals(listOf(target), exporter.exportedSingle)
+        assertFalse(viewModel.exporting.value)
+
+        exporter.singleResult = false
+        var second: Boolean? = null
+        viewModel.exportAudio(stubUri, target) { second = it }
+        advanceUntilIdle()
+
+        assertEquals(false, second)
+        assertEquals(2, exporter.exportedSingle.size)
+    }
+
+    @Test
+    fun exportAudio_exporterExceptionReportsFalse() = runTest(dispatcher) {
+        val exporter = FakeExporter(singleError = IllegalStateException("write failed"))
+        val viewModel = RecordingsViewModel(FakeRepository(emptyList()), exporter = exporter)
+        var result: Boolean? = null
+
+        viewModel.exportAudio(stubUri, recording("单条", 100L)) { result = it }
+        advanceUntilIdle()
+
+        assertEquals(false, result)
+        assertFalse(viewModel.exporting.value)
+    }
+
+    @Test
+    fun exportAllTo_withoutExporterReportsZeroImmediately() = runTest(dispatcher) {
+        val viewModel = RecordingsViewModel(FakeRepository(emptyList()))
+        var result: Int? = null
+
+        viewModel.exportAllTo(stubUri) { result = it }
+
+        assertEquals(0, result)
+        assertFalse(viewModel.exporting.value)
+    }
+
+    @Test
+    fun exportAllTo_fallsBackToRepositoryWhenLibraryNotLoaded() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("旧", 100L), recording("新", 200L)))
+        val exporter = FakeExporter(batchResult = 2)
+        val viewModel = RecordingsViewModel(repo, exporter = exporter)
+        var result: Int? = null
+
+        viewModel.exportAllTo(stubUri) { result = it }
+        advanceUntilIdle()
+
+        assertEquals(1, repo.loadCount)
+        assertEquals(2, result)
+        assertEquals(listOf(listOf("旧", "新")), exporter.batchLists.map { list -> list.map { it.title } })
+        assertFalse(viewModel.exporting.value)
+    }
+
+    @Test
+    fun exportAllTo_reusesLoadedLibraryWithoutReloading() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("甲", 100L), recording("乙", 200L)))
+        val exporter = FakeExporter(batchResult = 2)
+        val viewModel = RecordingsViewModel(repo, exporter = exporter)
+        viewModel.refresh()
+        advanceUntilIdle()
+        assertEquals(1, repo.loadCount)
+        var result: Int? = null
+
+        viewModel.exportAllTo(stubUri) { result = it }
+        advanceUntilIdle()
+
+        assertEquals(1, repo.loadCount)
+        assertEquals(2, result)
+        assertEquals(listOf(listOf("甲", "乙")), exporter.batchLists.map { list -> list.map { it.title } })
+    }
+
+    @Test
+    fun exportAllTo_exporterExceptionReportsZero() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("甲", 100L)))
+        val exporter = FakeExporter(batchError = IllegalStateException("tree lost"))
+        val viewModel = RecordingsViewModel(repo, exporter = exporter)
+        viewModel.refresh()
+        advanceUntilIdle()
+        var result: Int? = null
+
+        viewModel.exportAllTo(stubUri) { result = it }
+        advanceUntilIdle()
+
+        assertEquals(0, result)
+        assertFalse(viewModel.exporting.value)
+    }
+
+    @Test
+    fun exportAudioByName_withoutExporterReportsFalseImmediately() = runTest(dispatcher) {
+        val viewModel = RecordingsViewModel(FakeRepository(emptyList()))
+        var result: Boolean? = null
+
+        viewModel.exportAudioByName(stubUri, "任意.m4a") { result = it }
+
+        assertEquals(false, result)
+        assertFalse(viewModel.exporting.value)
+    }
+
+    @Test
+    fun exportAudioByName_resolvesRecordingHiddenBySearch() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("周会", 100L), recording("备忘", 200L)))
+        val exporter = FakeExporter(singleResult = true)
+        val viewModel = RecordingsViewModel(repo, exporter = exporter)
+        viewModel.refresh()
+        advanceUntilIdle()
+        viewModel.setQuery("会")
+        advanceUntilIdle()
+        assertEquals(listOf("周会"), viewModel.recordings.value.map { it.title })
+        val loadsBefore = repo.loadCount
+        var result: Boolean? = null
+
+        viewModel.exportAudioByName(stubUri, "备忘.m4a") { result = it }
+        advanceUntilIdle()
+
+        assertEquals(true, result)
+        assertEquals(listOf("备忘"), exporter.exportedSingle.map { it.title })
+        assertEquals(loadsBefore, repo.loadCount)
+        assertFalse(viewModel.exporting.value)
+    }
+
+    @Test
+    fun exportAudioByName_missingRecordingReportsFalseWithoutExporting() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("保留", 100L)))
+        val exporter = FakeExporter(singleResult = true)
+        val viewModel = RecordingsViewModel(repo, exporter = exporter)
+        viewModel.refresh()
+        advanceUntilIdle()
+        var result: Boolean? = null
+
+        viewModel.exportAudioByName(stubUri, "已删除.m4a") { result = it }
+        advanceUntilIdle()
+
+        assertEquals(false, result)
+        assertTrue(exporter.exportedSingle.isEmpty())
+        assertFalse(viewModel.exporting.value)
     }
 }
