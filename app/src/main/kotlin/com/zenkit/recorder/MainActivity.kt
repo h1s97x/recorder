@@ -28,6 +28,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val openRecorder = intent?.getBooleanExtra(EXTRA_OPEN_RECORDER, false) == true
+        intent?.removeExtra(EXTRA_OPEN_RECORDER)
         if (openRecorder) openRecorderEvents.value += 1
         setContent {
             RecorderTheme {
@@ -54,8 +55,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        val openRecorder = intent.getBooleanExtra(EXTRA_OPEN_RECORDER, false)
+        intent.removeExtra(EXTRA_OPEN_RECORDER)
         setIntent(intent)
-        if (intent.getBooleanExtra(EXTRA_OPEN_RECORDER, false)) {
+        if (openRecorder) {
             openRecorderEvents.value += 1
         }
     }
