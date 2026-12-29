@@ -4,7 +4,12 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import androidx.core.app.ServiceCompat
@@ -39,6 +44,8 @@ class RecordingService : Service() {
     private var waveform: List<Float> = emptyList()
     private var draft: RecordingDraft? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private var focusRequest: AudioFocusRequest? = null
+    private var hasAudioFocus = false
     private var tickerJob: Job? = null
     private var lastNotifiedSecond = -1L
     private var lastNotifiedStatus: RecorderStatus? = null
@@ -99,6 +106,7 @@ class RecordingService : Service() {
         lastNotifiedSecond = -1L
         lastNotifiedStatus = null
         acquireWakeLock()
+        requestAudioFocus()
         RecorderController.reset()
         RecorderController.update { it.copy(status = RecorderStatus.RECORDING) }
         startTicker()
@@ -135,6 +143,7 @@ class RecordingService : Service() {
             return
         }
         runCatching { engine?.pause() }
+        abandonAudioFocus()
         clockState = RecordingClock.pause(clockState, SystemClock.elapsedRealtime())
         val elapsed = RecordingClock.elapsed(clockState, SystemClock.elapsedRealtime())
         RecorderController.update { it.copy(status = RecorderStatus.PAUSED, elapsedMs = elapsed) }
@@ -147,6 +156,7 @@ class RecordingService : Service() {
             return
         }
         runCatching { engine?.resume() }
+        requestAudioFocus()
         clockState = RecordingClock.resume(clockState, SystemClock.elapsedRealtime())
         val elapsed = RecordingClock.elapsed(clockState, SystemClock.elapsedRealtime())
         RecorderController.update { it.copy(status = RecorderStatus.RECORDING, elapsedMs = elapsed) }
@@ -208,6 +218,7 @@ class RecordingService : Service() {
             }
         }
 
+        abandonAudioFocus()
         releaseWakeLock()
         waveform = emptyList()
         RecorderController.update {
@@ -244,6 +255,7 @@ class RecordingService : Service() {
             }
         }
         draft = null
+        abandonAudioFocus()
         releaseWakeLock()
         if (RecordingClock.isActive(clockState)) {
             clockState = RecordingClock.stop(clockState, SystemClock.elapsedRealtime())
@@ -278,6 +290,40 @@ class RecordingService : Service() {
         val lock = wakeLock
         wakeLock = null
         runCatching { if (lock?.isHeld == true) lock.release() }
+    }
+
+    private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
+        when (change) {
+            // Another app (e.g. an incoming call or music playback) took over: pause and yield.
+            AudioManager.AUDIOFOCUS_LOSS,
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+            -> if (!finishing && clockState.status == RecorderStatus.RECORDING) pauseRecording()
+        }
+    }
+
+    private fun requestAudioFocus() {
+        if (hasAudioFocus) return
+        val manager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        val request = focusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build(),
+            )
+            .setOnAudioFocusChangeListener(focusListener, Handler(Looper.getMainLooper()))
+            .build()
+            .also { focusRequest = it }
+        val granted = runCatching { manager.requestAudioFocus(request) }.getOrDefault(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+        hasAudioFocus = granted == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+    }
+
+    private fun abandonAudioFocus() {
+        if (!hasAudioFocus) return
+        hasAudioFocus = false
+        val manager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        val request = focusRequest ?: return
+        runCatching { manager.abandonAudioFocusRequest(request) }
     }
 
     private fun stopForegroundCompat() {
