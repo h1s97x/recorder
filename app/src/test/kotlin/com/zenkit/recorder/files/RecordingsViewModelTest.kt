@@ -42,6 +42,8 @@ class RecordingsViewModelTest {
         }
         var deleteResult: Boolean? = null
         var loadError: Throwable? = null
+        var renameError: Throwable? = null
+        var deleteError: Throwable? = null
 
         override suspend fun loadAll(): List<Recording> {
             loadCount++
@@ -51,10 +53,13 @@ class RecordingsViewModelTest {
 
         override fun createDraft(timestampMillis: Long): RecordingDraft = error("not used")
 
-        override suspend fun rename(fileName: String, newTitle: String): RenameResult =
-            renameHandler(fileName, newTitle)
+        override suspend fun rename(fileName: String, newTitle: String): RenameResult {
+            renameError?.let { throw it }
+            return renameHandler(fileName, newTitle)
+        }
 
         override suspend fun delete(fileName: String): Boolean {
+            deleteError?.let { throw it }
             deleteResult?.let { return it }
             return items.removeAll { it.fileName == fileName }
         }
@@ -328,5 +333,51 @@ class RecordingsViewModelTest {
 
         assertEquals(0, result)
         assertFalse(viewModel.exporting.value)
+    }
+
+    @Test
+    fun exportFrom_negativeCountIsClampedToZero() = runTest(dispatcher) {
+        val viewModel = RecordingsViewModel(FakeRepository(emptyList()))
+        var result: Int? = null
+
+        viewModel.exportFrom({ -4 }) { result = it }
+        advanceUntilIdle()
+
+        assertEquals(0, result)
+        assertFalse(viewModel.exporting.value)
+    }
+
+    @Test
+    fun rename_repositoryExceptionReturnsFailedAndKeepsList() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("旧名", 100L)))
+        val viewModel = RecordingsViewModel(repo)
+        viewModel.refresh()
+        advanceUntilIdle()
+        val loadsBefore = repo.loadCount
+        repo.renameError = IllegalStateException("rename broke")
+
+        val result = viewModel.rename("旧名.m4a", "新名")
+        advanceUntilIdle()
+
+        assertEquals(RenameResult.Failed, result)
+        assertEquals(listOf("旧名"), viewModel.recordings.value.map { it.title })
+        assertEquals(loadsBefore, repo.loadCount)
+    }
+
+    @Test
+    fun delete_repositoryExceptionReturnsFalseAndKeepsList() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("保留", 200L)))
+        val viewModel = RecordingsViewModel(repo)
+        viewModel.refresh()
+        advanceUntilIdle()
+        val loadsBefore = repo.loadCount
+        repo.deleteError = IllegalStateException("delete broke")
+
+        val deleted = viewModel.delete("保留.m4a")
+        advanceUntilIdle()
+
+        assertFalse(deleted)
+        assertEquals(listOf("保留"), viewModel.recordings.value.map { it.title })
+        assertEquals(loadsBefore, repo.loadCount)
     }
 }

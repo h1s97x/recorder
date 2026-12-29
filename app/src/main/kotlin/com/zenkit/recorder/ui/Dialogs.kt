@@ -226,10 +226,10 @@ fun RenameRecordingDialog(
                 } else {
                     busy = true
                     scope.launch {
-                        when (val result = onRename(value.text)) {
+                        when (val result = runCatching { onRename(value.text) }.getOrNull()) {
                             is RenameResult.Success -> {
-                                busy = false
-                                onRenamed()
+                                // Stay busy through the closing animation so confirm cannot fire twice.
+                                runCatching { onRenamed() }
                                 dismiss(true)
                             }
                             is RenameResult.Invalid -> {
@@ -394,8 +394,8 @@ fun DeleteRecordingDialog(
                     onClick = {
                         busy = true
                         scope.launch {
-                            onConfirm()
-                            busy = false
+                            runCatching { onConfirm() }
+                            // busy stays true until the dialog is gone, preventing a double delete tap.
                             dismiss(true)
                         }
                     },

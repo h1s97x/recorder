@@ -68,13 +68,13 @@ class RecordingsViewModel(
     }
 
     suspend fun rename(fileName: String, newTitle: String): RenameResult {
-        val result = repository.rename(fileName, newTitle)
+        val result = runCatching { repository.rename(fileName, newTitle) }.getOrNull() ?: return RenameResult.Failed
         if (result is RenameResult.Success) refresh()
         return result
     }
 
     suspend fun delete(fileName: String): Boolean {
-        val deleted = repository.delete(fileName)
+        val deleted = runCatching { repository.delete(fileName) }.getOrDefault(false)
         if (deleted) refresh()
         return deleted
     }

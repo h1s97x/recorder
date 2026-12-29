@@ -111,4 +111,32 @@ class RecordingClockTest {
         val state = RecordingClock.start(10_000L)
         assertEquals(0L, RecordingClock.elapsed(state, 9_000L))
     }
+
+    @Test
+    fun stopTwice_keepsAccumulatedTime() {
+        val running = RecordingClock.start(1_000L)
+        val stopped = RecordingClock.stop(running, 3_000L)
+        val stoppedAgain = RecordingClock.stop(stopped, 9_000L)
+        assertEquals(2_000L, stoppedAgain.accumulatedMs)
+        assertEquals(2_000L, RecordingClock.elapsed(stoppedAgain, 20_000L))
+        assertFalse(RecordingClock.isActive(stoppedAgain))
+    }
+
+    @Test
+    fun pauseAndResumeAfterStop_areNoOps() {
+        val stopped = RecordingClock.stop(RecordingClock.start(0L), 1_000L)
+        assertEquals(stopped, RecordingClock.pause(stopped, 2_000L))
+        assertEquals(stopped, RecordingClock.resume(stopped, 2_000L))
+    }
+
+    @Test
+    fun start_resetsAnyPreviousAccumulatedTime() {
+        val paused = RecordingClock.pause(RecordingClock.start(0L), 5_000L)
+        val stopped = RecordingClock.stop(paused, 8_000L)
+        assertEquals(5_000L, stopped.accumulatedMs)
+        val restarted = RecordingClock.start(20_000L)
+        assertEquals(0L, restarted.accumulatedMs)
+        assertEquals(20_000L, restarted.segmentStartMs)
+        assertEquals(500L, RecordingClock.elapsed(restarted, 20_500L))
+    }
 }

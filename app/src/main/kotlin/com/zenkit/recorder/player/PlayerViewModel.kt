@@ -59,7 +59,7 @@ class PlayerViewModel(
         }
         val playerDuration = player.durationMs()
         val duration = if (playerDuration > 0L) playerDuration else recording.durationMs.coerceAtLeast(0L)
-        val speed = speedStore?.load() ?: PlaybackSpeed.X1
+        val speed = runCatching { speedStore?.load() }.getOrNull() ?: PlaybackSpeed.X1
         player.setSpeed(speed.rate)
         _state.update { it.copy(durationMs = duration, speed = speed) }
         if (autoPlay) startPlayback()
@@ -100,13 +100,14 @@ class PlayerViewModel(
         if (current.recording == null || current.loadFailed) return
         val next = current.speed.next()
         player.setSpeed(next.rate)
-        speedStore?.save(next)
+        runCatching { speedStore?.save(next) }
         _state.update { it.copy(speed = next) }
     }
 
     suspend fun rename(newTitle: String): RenameResult {
         val current = _state.value.recording ?: return RenameResult.NotFound
-        val result = repository.rename(current.fileName, newTitle)
+        val result = runCatching { repository.rename(current.fileName, newTitle) }.getOrNull()
+            ?: return RenameResult.Failed
         if (result is RenameResult.Success) {
             _state.update { it.copy(recording = result.recording) }
         }
@@ -115,7 +116,7 @@ class PlayerViewModel(
 
     suspend fun deleteCurrent(): Boolean {
         val current = _state.value.recording ?: return false
-        val deleted = repository.delete(current.fileName)
+        val deleted = runCatching { repository.delete(current.fileName) }.getOrDefault(false)
         if (deleted) close()
         return deleted
     }

@@ -46,6 +46,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -97,8 +98,8 @@ fun PlayerScreen(
     val scheme = MaterialTheme.colorScheme
     val haptics = rememberRecorderHaptics()
     var dragProgress by remember(recording.fileName) { mutableStateOf<Float?>(null) }
-    var renameOpen by remember { mutableStateOf(false) }
-    var deleteOpen by remember { mutableStateOf(false) }
+    var renameOpen by rememberSaveable { mutableStateOf(false) }
+    var deleteOpen by rememberSaveable { mutableStateOf(false) }
 
     val duration = state.durationMs
     val progress = dragProgress ?: PlaybackMath.progress(state.positionMs, duration)

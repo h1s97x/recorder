@@ -84,7 +84,15 @@ class RecordingService : Service() {
         }
 
         val repository = (application as RecorderApplication).container.repository
-        val newDraft = repository.createDraft(System.currentTimeMillis())
+        val newDraft = runCatching { repository.createDraft(System.currentTimeMillis()) }.getOrNull()
+        if (newDraft == null) {
+            RecorderController.update {
+                it.copy(status = RecorderStatus.IDLE, elapsedMs = 0L, waveform = emptyList(), error = RecorderError.START_FAILED)
+            }
+            stopForegroundCompat()
+            stopSelf()
+            return
+        }
         val newEngine: AudioRecorderEngine = AndroidMediaRecorderEngine(applicationContext)
         try {
             newEngine.start(newDraft.tempFilePath)
@@ -173,6 +181,12 @@ class RecordingService : Service() {
 
     private fun stopAndSave() {
         if (finishing) return
+        if (!RecordingClock.isActive(clockState) && engine == null && draft == null) {
+            // Nothing to finalize (e.g. a stale STOP action); keep one-shot UI events untouched.
+            stopForegroundCompat()
+            stopSelf()
+            return
+        }
         finishing = true
         tickerJob?.cancel()
         tickerJob = null
@@ -232,6 +246,9 @@ class RecordingService : Service() {
         }
         stopForegroundCompat()
         stopSelf()
+        // A new startService() may reuse this instance before onDestroy(); allow it to start again
+        // instead of silently skipping startForeground(), which would crash a foreground service start.
+        finishing = false
     }
 
     override fun onDestroy() {

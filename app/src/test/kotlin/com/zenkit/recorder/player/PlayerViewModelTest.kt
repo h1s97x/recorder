@@ -98,10 +98,16 @@ class PlayerViewModelTest {
     private class FakeSpeedStore(initial: PlaybackSpeed = PlaybackSpeed.X1) : PlaybackSpeedStore {
         var saved: PlaybackSpeed = initial
         var saveCount = 0
+        var loadError: Throwable? = null
+        var saveError: Throwable? = null
 
-        override fun load(): PlaybackSpeed = saved
+        override fun load(): PlaybackSpeed {
+            loadError?.let { throw it }
+            return saved
+        }
 
         override fun save(speed: PlaybackSpeed) {
+            saveError?.let { throw it }
             saved = speed
             saveCount++
         }
@@ -110,15 +116,22 @@ class PlayerViewModelTest {
     private class FakeRepository(private val recording: Recording) : RecordingRepository {
         var renameResult: RenameResult? = null
         var deleteResult = true
+        var renameError: Throwable? = null
+        var deleteError: Throwable? = null
 
         override suspend fun loadAll(): List<Recording> = listOf(recording)
 
         override fun createDraft(timestampMillis: Long): RecordingDraft = error("not used")
 
-        override suspend fun rename(fileName: String, newTitle: String): RenameResult =
-            renameResult ?: RenameResult.Success(recording.copy(title = newTitle.trim(), fileName = "${newTitle.trim()}.m4a"))
+        override suspend fun rename(fileName: String, newTitle: String): RenameResult {
+            renameError?.let { throw it }
+            return renameResult ?: RenameResult.Success(recording.copy(title = newTitle.trim(), fileName = "${newTitle.trim()}.m4a"))
+        }
 
-        override suspend fun delete(fileName: String): Boolean = deleteResult
+        override suspend fun delete(fileName: String): Boolean {
+            deleteError?.let { throw it }
+            return deleteResult
+        }
 
         override suspend fun importAudio(displayName: String?, open: () -> InputStream, timestampMillis: Long): Recording? =
             error("not used")
@@ -562,5 +575,81 @@ class PlayerViewModelTest {
         assertEquals(PlayerUiState(), viewModel.state.value)
         assertTrue(fake.releaseCount >= 1)
         assertFalse(fake.playing)
+    }
+
+    @Test
+    fun rename_repositoryExceptionReturnsFailedAndKeepsRecording() = runTest(dispatcher) {
+        val repo = FakeRepository(recording).apply { renameError = IllegalStateException("rename broke") }
+        val viewModel = PlayerViewModel(repo, FakeAudioPlayer())
+        viewModel.open(recording)
+
+        val result = viewModel.rename("新名字")
+
+        assertEquals(RenameResult.Failed, result)
+        assertEquals(recording, viewModel.state.value.recording)
+        viewModel.close()
+    }
+
+    @Test
+    fun deleteCurrent_repositoryExceptionReturnsFalseAndKeepsPlayerOpen() = runTest(dispatcher) {
+        val repo = FakeRepository(recording).apply { deleteError = IllegalStateException("delete broke") }
+        val viewModel = PlayerViewModel(repo, FakeAudioPlayer())
+        viewModel.open(recording)
+
+        val deleted = viewModel.deleteCurrent()
+
+        assertFalse(deleted)
+        assertEquals(recording, viewModel.state.value.recording)
+        viewModel.close()
+    }
+
+    @Test
+    fun open_speedStoreLoadFailureFallsBackToNormalSpeed() = runTest(dispatcher) {
+        val fake = FakeAudioPlayer()
+        val store = FakeSpeedStore(PlaybackSpeed.X2).apply { loadError = IllegalStateException("prefs broken") }
+        val viewModel = PlayerViewModel(FakeRepository(recording), fake, speedStore = store)
+
+        viewModel.open(recording)
+
+        assertEquals(PlaybackSpeed.X1, viewModel.state.value.speed)
+        assertEquals(1.0f, fake.currentSpeed)
+        assertTrue(viewModel.state.value.isPlaying)
+        viewModel.close()
+    }
+
+    @Test
+    fun cycleSpeed_speedStoreSaveFailureStillAdvancesSpeed() = runTest(dispatcher) {
+        val fake = FakeAudioPlayer()
+        val store = FakeSpeedStore(PlaybackSpeed.X1).apply { saveError = IllegalStateException("prefs broken") }
+        val viewModel = PlayerViewModel(FakeRepository(recording), fake, speedStore = store)
+        viewModel.open(recording)
+
+        viewModel.cycleSpeed()
+
+        assertEquals(PlaybackSpeed.X1_5, viewModel.state.value.speed)
+        assertEquals(1.5f, fake.currentSpeed)
+        assertEquals(0, store.saveCount)
+        viewModel.close()
+    }
+
+    @Test
+    fun seekAfterCompletionClearsCompletedAndAllowsReplay() = runTest(dispatcher) {
+        val fake = FakeAudioPlayer()
+        val viewModel = PlayerViewModel(FakeRepository(recording), fake)
+        viewModel.open(recording)
+        fake.complete()
+        assertTrue(viewModel.state.value.completed)
+
+        viewModel.seekTo(2_000L)
+
+        assertFalse(viewModel.state.value.completed)
+        assertEquals(2_000L, viewModel.state.value.positionMs)
+        assertFalse(viewModel.state.value.isPlaying)
+        assertEquals(2_000L, fake.seekCalls.last())
+
+        viewModel.togglePlay()
+        assertTrue(viewModel.state.value.isPlaying)
+        assertFalse(viewModel.state.value.completed)
+        viewModel.close()
     }
 }

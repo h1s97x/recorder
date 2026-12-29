@@ -62,4 +62,36 @@ class RecordingQueryTest {
     fun filter_returnsEmptyWhenNothingMatches() {
         assertTrue(RecordingQuery.filter(list, "不存在").isEmpty())
     }
+
+    @Test
+    fun filter_emptyListReturnsEmptyForAnyQuery() {
+        assertTrue(RecordingQuery.filter(emptyList(), "").isEmpty())
+        assertTrue(RecordingQuery.filter(emptyList(), "会").isEmpty())
+    }
+
+    @Test
+    fun filter_matchesFileNameCaseInsensitively() {
+        val target = recording("备注", 400L).copy(fileName = "NOTE_2026.M4A")
+        assertEquals(listOf("备注"), RecordingQuery.filter(list + target, "note_2026").map { it.title })
+        assertEquals(listOf("备注"), RecordingQuery.filter(list + target, "  NOTE  ").map { it.title })
+    }
+
+    @Test
+    fun sortAndFilter_doNotMutateInputOrder() {
+        val original = list.toList()
+        RecordingQuery.sortByNewest(list)
+        RecordingQuery.filter(list, "会")
+        assertEquals(original.map { it.title }, list.map { it.title })
+    }
+
+    @Test
+    fun sortByNewest_equalTimestampsAndTitlesStayStable() {
+        val same = listOf(
+            recording("同名", 100L),
+            recording("同名", 100L),
+        )
+        val sorted = RecordingQuery.sortByNewest(same)
+        assertEquals(listOf("同名", "同名"), sorted.map { it.title })
+        assertEquals(2, sorted.size)
+    }
 }

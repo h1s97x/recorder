@@ -23,7 +23,13 @@ class AndroidRecordingExporter(context: Context) : RecordingExporter {
     private val resolver = context.applicationContext.contentResolver
 
     override suspend fun exportTo(uri: Uri, recording: Recording): Boolean = withContext(Dispatchers.IO) {
-        write(uri, recording)
+        if (write(uri, recording)) {
+            true
+        } else {
+            // The picker already created an empty document; remove it so a failed copy leaves no artifact.
+            runCatching { DocumentsContract.deleteDocument(resolver, uri) }
+            false
+        }
     }
 
     override suspend fun exportAllTo(treeUri: Uri, recordings: List<Recording>): Int = withContext(Dispatchers.IO) {
@@ -43,7 +49,14 @@ class AndroidRecordingExporter(context: Context) : RecordingExporter {
             } catch (_: Throwable) {
                 null
             }
-            documentUri != null && write(documentUri, recording)
+            when {
+                documentUri == null -> false
+                write(documentUri, recording) -> true
+                else -> {
+                    runCatching { DocumentsContract.deleteDocument(resolver, documentUri) }
+                    false
+                }
+            }
         }
     }
 

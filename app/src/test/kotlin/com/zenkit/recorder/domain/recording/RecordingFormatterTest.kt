@@ -151,4 +151,27 @@ class RecordingFormatterTest {
         val now = millis(2026, 12, 28, 16, 30)
         assertEquals("今天 09:05", RecordingFormatter.formatDate(millis(2026, 12, 28, 9, 5), now, zone, Locale.SIMPLIFIED_CHINESE))
     }
+
+    @Test
+    fun formatSize_roundUpBoundaryAt1023Point95() {
+        // 1023.95 * 1024 = 1_048_524.8 -> 1_048_525 bytes is the first value that would print 1024.0 KB.
+        assertEquals("1.0 MB", RecordingFormatter.formatSize(1_048_525L))
+        assertEquals("1023.9 KB", RecordingFormatter.formatSize(1_048_524L))
+        // 1023.95 * 1024 * 1024 = 1_073_689_395.2 -> 1_073_689_396 bytes is the first that would print 1024.0 MB.
+        assertEquals("1.0 GB", RecordingFormatter.formatSize(1_073_689_396L))
+        assertEquals("1023.9 MB", RecordingFormatter.formatSize(1_073_689_395L))
+    }
+
+    @Test
+    fun formatDuration_millisecondBoundaryBeforeHour() {
+        assertEquals("59:59", RecordingFormatter.formatDuration(3_599_999L))
+        assertEquals("1:00:00", RecordingFormatter.formatDuration(3_600_000L))
+    }
+
+    @Test
+    fun formatDate_unknownLocaleFallsBackToEnglishStyle() {
+        val now = millis(2026, 12, 28, 16, 30)
+        assertEquals("Today 09:05", RecordingFormatter.formatDate(millis(2026, 12, 28, 9, 5), now, zone, Locale.ROOT))
+        assertEquals("Mar 5 08:07", RecordingFormatter.formatDate(millis(2026, 3, 5, 8, 7), now, zone, Locale.ROOT))
+    }
 }

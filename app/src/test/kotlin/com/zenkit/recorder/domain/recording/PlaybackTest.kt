@@ -37,6 +37,22 @@ class PlaybackTest {
     }
 
     @Test
+    fun speedFromName_isCaseSensitiveAndRejectsBlank() {
+        assertEquals(PlaybackSpeed.X1, PlaybackSpeed.fromName(""))
+        assertEquals(PlaybackSpeed.X1, PlaybackSpeed.fromName(" "))
+        assertEquals(PlaybackSpeed.X1, PlaybackSpeed.fromName("x2"))
+        assertEquals(PlaybackSpeed.X1, PlaybackSpeed.fromName(" X2"))
+    }
+
+    @Test
+    fun speedCycle_nextFromEachOptionWrapsCorrectly() {
+        assertEquals(PlaybackSpeed.X1, PlaybackSpeed.X0_5.next())
+        assertEquals(PlaybackSpeed.X1_5, PlaybackSpeed.X1.next())
+        assertEquals(PlaybackSpeed.X2, PlaybackSpeed.X1_5.next())
+        assertEquals(PlaybackSpeed.X0_5, PlaybackSpeed.X2.next())
+    }
+
+    @Test
     fun clampPosition_boundsToDuration() {
         assertEquals(0L, PlaybackMath.clampPosition(-10L, 5_000L))
         assertEquals(2_500L, PlaybackMath.clampPosition(2_500L, 5_000L))
@@ -90,5 +106,12 @@ class PlaybackTest {
         val progress = PlaybackMath.progress(position, duration)
         val back = PlaybackMath.positionForProgress(progress, duration)
         assertEquals(position.toFloat(), back.toFloat(), absoluteTolerance = 2f)
+    }
+
+    @Test
+    fun positionForProgress_neverExceedsDurationForTinyRanges() {
+        assertEquals(0L, PlaybackMath.positionForProgress(0.5f, 1L))
+        assertEquals(1L, PlaybackMath.positionForProgress(1f, 1L))
+        assertEquals(9L, PlaybackMath.positionForProgress(0.999f, 10L))
     }
 }

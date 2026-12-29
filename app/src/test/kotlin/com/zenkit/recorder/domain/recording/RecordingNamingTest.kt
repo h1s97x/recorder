@@ -211,4 +211,40 @@ class RecordingNamingTest {
             RecordingNaming.validate("a/b", existingTitles = setOf("a/b")),
         )
     }
+
+    @Test
+    fun titleFor_extensionOnlyAndEmptyNamesAreUnchanged() {
+        assertEquals(".m4a", RecordingNaming.titleFor(".m4a"))
+        assertEquals("", RecordingNaming.titleFor(""))
+        assertEquals(".MP3", RecordingNaming.titleFor(".MP3"))
+    }
+
+    @Test
+    fun uniqueTitle_skipsOverAlreadyTakenSuffixes() {
+        assertEquals(
+            "录音 (4)",
+            RecordingNaming.uniqueTitle("录音", setOf("录音", "录音 (2)", "录音 (3)")),
+        )
+        val taken = buildSet {
+            add("会议")
+            for (i in 2..10) add("会议 ($i)")
+        }
+        assertEquals("会议 (11)", RecordingNaming.uniqueTitle("会议", taken))
+    }
+
+    @Test
+    fun importTitle_dropsWindowsPathPrefixAndTrims() {
+        val ts = Instant.parse("2026-12-28T08:30:05Z").toEpochMilli()
+        assertEquals("memo", RecordingNaming.importTitle("C:\\Users\\me\\memo.wav", ts, shanghai))
+        assertEquals("memo", RecordingNaming.importTitle("  memo.wav  ", ts, shanghai))
+    }
+
+    @Test
+    fun importTitle_handlesNameThatIsOnlyExtensionOrDots() {
+        val ts = Instant.parse("2026-12-28T08:30:05Z").toEpochMilli()
+        val fallback = "Imported_20261228_163005"
+        assertEquals(fallback, RecordingNaming.importTitle(".m4a", ts, shanghai, prefix = "Imported"))
+        assertEquals(fallback, RecordingNaming.importTitle("..", ts, shanghai, prefix = "Imported"))
+        assertEquals(fallback, RecordingNaming.importTitle("...", ts, shanghai, prefix = "Imported"))
+    }
 }
