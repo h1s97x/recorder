@@ -1,0 +1,1 @@
+Offline voice recorder with background recording and playback speed control.

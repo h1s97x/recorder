@@ -1,0 +1,5 @@
+0.0.1 first release:
+- Record, pause/resume, stop and save (M4A / AAC); background and screen-off recording with notification actions
+- Files: search, rename, share, delete with confirmation
+- Player: seek bar, play/pause/replay, 0.5×–2.0× speed, audio focus handling and pause when headphones are unplugged
+- Fully offline: no network access, no data collection; Chinese and English UI

@@ -1,0 +1,20 @@
+Recorder is a fully offline native Android voice recorder. It has no network access, collects no data, and is designed for everyday recording, meetings and quick notes. The interface is available in Chinese and English.
+
+Features
+- Recording: start, pause, resume and stop, with a large timer and a live level waveform. Finished recordings are saved as M4A (AAC, 44.1 kHz, 128 kbps). Anything shorter than one second is discarded.
+- Background recording: recording runs in a foreground service and keeps going with the screen off or while you use other apps. The notification shows the recording state and elapsed time with Pause/Resume and Stop & save actions.
+- Files: recordings are listed newest first with title, duration, size and date. You can search by keyword, rename (with validation for blank names, length, illegal characters and duplicates), share and delete (with confirmation).
+- Playback: seek with the progress bar, play/pause/replay and switch between 0.5×, 1.0×, 1.5× and 2.0× speed. Playback pauses when another app takes over audio and resumes after a short interruption, and recording also yields to other apps.
+
+Permissions and privacy
+- RECORD_AUDIO: records audio; requested the first time you record.
+- POST_NOTIFICATIONS: shows the recording notification on Android 13 and newer.
+- FOREGROUND_SERVICE, FOREGROUND_SERVICE_MICROPHONE: keeps recording in the background or with the screen off.
+- WAKE_LOCK: keeps the CPU awake during recording so the timer does not stall.
+- The app does not request the INTERNET permission and contains no network, analytics or ad components. Nothing is uploaded.
+- Recordings live only in the app's private folder and are deleted when the app is uninstalled. Sharing grants read access to the selected file to the chosen app only.
+
+Known limitations
+- Playback speed is not remembered between recordings; each recording starts at 1.0×.
+- Recordings stay in the app's private folder; exporting to the public Music folder, batch export, importing external audio, trimming and waveform scrubbing are not supported.
+- Home screen widgets are not available.
