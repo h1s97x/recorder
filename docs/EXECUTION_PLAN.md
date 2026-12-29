@@ -110,6 +110,9 @@
 - [x] 第二轮单测：`:app:testDebugUnitTest`（180 项通过，新增 31 项，含新增 `RecorderControllerTest`）与 `:app:assembleDebug` 通过；`verifyReleaseMetadata` 通过
 - [x] 协程取消透传：`RecordingsViewModel`（`reloadLibrary` / `resolveRecording` / `rename` / `delete` / `importFrom` / `exportFrom`）、`PlayerViewModel`（`rename` / `deleteCurrent`）、`Dialogs.kt` 重命名 / 删除确认提交重新抛出 `CancellationException`；导入 / 导出取消经 `finally` 复位状态且不回调结果
 - [x] 第三轮单测：`:app:testDebugUnitTest`（213 项通过，新增 33 项：存储 / 命名 / 格式化 / 倍速 / 时钟边界，两处 ViewModel 取消透传与加载失败态）与 `:app:assembleDebug` 通过；`verifyReleaseMetadata` 通过
+- [x] 播放页弹层状态迁入 `PlayerViewModel`：新增 `PlayerDialog` 枚举与 `PlayerUiState.dialog`，`showRenameDialog()` / `showDeleteDialog()` / `dismissDialog()`；`PlayerScreen` 去掉 `rememberSaveable` 弹层开关，旋转保持而进程重建 / 重开后不残留
+- [x] `AndroidRecordingExporter.exportAllTo` 每个文件写入前 `ensureActive()`（显式循环 + 取消重抛）；`AndroidAudioImporter.import` 查询显示名后、复制前补 `ensureActive()`
+- [x] 第四轮单测：`:app:testDebugUnitTest`（221 项通过，新增 8 项：播放页弹层状态机与删除 / 重命名结果、仅扩展名导入回退、重命名保留修改时间）与 `:app:assembleDebug` 通过；`verifyReleaseMetadata` 通过
 
 ## P5 — Release
 
