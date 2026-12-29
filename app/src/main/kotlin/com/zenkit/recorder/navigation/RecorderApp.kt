@@ -28,6 +28,7 @@ import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -59,6 +60,7 @@ import kotlinx.coroutines.launch
 fun RecorderApp(
     selectedTab: RecorderTab,
     onTabSelected: (RecorderTab) -> Unit,
+    openRecorderSignal: Int = 0,
 ) {
     val context = LocalContext.current
     val container = remember(context) {
@@ -86,6 +88,11 @@ fun RecorderApp(
     }
     val showMessage: (Int) -> Unit = { resId -> showText(context.getString(resId)) }
     val showPlayer = playerState.recording != null
+
+    // Tapping the recording notification always lands on the recorder tab, closing any open player.
+    LaunchedEffect(openRecorderSignal) {
+        if (openRecorderSignal > 0) playerViewModel.close()
+    }
 
     val scheme = MaterialTheme.colorScheme
     val snackbarBottom by animateDpAsState(

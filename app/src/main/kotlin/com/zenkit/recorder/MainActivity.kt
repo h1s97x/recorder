@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
                     RecorderApp(
                         selectedTab = RecorderTab.entries.getOrElse(selectedOrdinal) { RecorderTab.RECORDER },
                         onTabSelected = { selectedOrdinal = it.ordinal },
+                        openRecorderSignal = openEvents,
                     )
                 }
             }
