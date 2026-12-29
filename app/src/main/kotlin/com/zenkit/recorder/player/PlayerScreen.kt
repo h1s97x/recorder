@@ -46,7 +46,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -98,8 +97,7 @@ fun PlayerScreen(
     val scheme = MaterialTheme.colorScheme
     val haptics = rememberRecorderHaptics()
     var dragProgress by remember(recording.fileName) { mutableStateOf<Float?>(null) }
-    var renameOpen by rememberSaveable { mutableStateOf(false) }
-    var deleteOpen by rememberSaveable { mutableStateOf(false) }
+    val dialog = state.dialog
 
     val duration = state.durationMs
     val progress = dragProgress ?: PlaybackMath.progress(state.positionMs, duration)
@@ -298,7 +296,7 @@ fun PlayerScreen(
                 label = stringResource(R.string.player_rename),
                 icon = RecorderIcon.EDIT,
                 modifier = Modifier.weight(1f),
-                onClick = { renameOpen = true },
+                onClick = { viewModel.showRenameDialog() },
             )
             PlayerActionButton(
                 label = stringResource(R.string.player_share),
@@ -313,24 +311,24 @@ fun PlayerScreen(
                 icon = RecorderIcon.DELETE,
                 modifier = Modifier.weight(1f),
                 tint = scheme.error,
-                onClick = { deleteOpen = true },
+                onClick = { viewModel.showDeleteDialog() },
             )
         }
         Spacer(Modifier.height(16.dp))
     }
 
-    if (renameOpen) {
+    if (dialog == PlayerDialog.RENAME) {
         RenameRecordingDialog(
             initialTitle = recording.title,
-            onDismiss = { renameOpen = false },
+            onDismiss = { viewModel.dismissDialog() },
             onRename = { newTitle -> viewModel.rename(newTitle) },
             onRenamed = { onLibraryChanged() },
         )
     }
-    if (deleteOpen) {
+    if (dialog == PlayerDialog.DELETE) {
         DeleteRecordingDialog(
             title = recording.title,
-            onDismiss = { deleteOpen = false },
+            onDismiss = { viewModel.dismissDialog() },
             onConfirm = {
                 val deleted = viewModel.deleteCurrent()
                 if (!deleted) onMessage(R.string.delete_failed)

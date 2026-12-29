@@ -6,6 +6,8 @@ import android.provider.OpenableColumns
 import com.zenkit.recorder.domain.recording.Recording
 import com.zenkit.recorder.domain.recording.RecordingRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
@@ -29,6 +31,8 @@ class AndroidAudioImporter(
                 if (cursor.moveToFirst()) cursor.getString(0) else null
             }
         }.getOrNull()
+        // Honour cancellation before the blocking copy so a closed screen does not create a recording.
+        currentCoroutineContext().ensureActive()
         repository.importAudio(
             displayName = displayName,
             open = { resolver.openInputStream(uri) ?: throw IOException("Cannot open $uri") },

@@ -755,4 +755,91 @@ class PlayerViewModelTest {
         assertTrue(state.isPlaying)
         viewModel.close()
     }
+
+    @Test
+    fun showRenameAndDeleteDialogsToggleAndDismiss() = runTest(dispatcher) {
+        val viewModel = PlayerViewModel(FakeRepository(recording), FakeAudioPlayer())
+        viewModel.open(recording)
+
+        assertNull(viewModel.state.value.dialog)
+        viewModel.showRenameDialog()
+        assertEquals(PlayerDialog.RENAME, viewModel.state.value.dialog)
+        viewModel.showDeleteDialog()
+        assertEquals(PlayerDialog.DELETE, viewModel.state.value.dialog)
+        viewModel.dismissDialog()
+        assertNull(viewModel.state.value.dialog)
+        viewModel.dismissDialog()
+        assertNull(viewModel.state.value.dialog)
+        viewModel.close()
+    }
+
+    @Test
+    fun dialogActionsIgnoredWithoutOpenRecording() = runTest(dispatcher) {
+        val viewModel = PlayerViewModel(FakeRepository(recording), FakeAudioPlayer())
+
+        viewModel.showRenameDialog()
+        assertEquals(PlayerUiState(), viewModel.state.value)
+        viewModel.showDeleteDialog()
+        viewModel.dismissDialog()
+
+        assertEquals(PlayerUiState(), viewModel.state.value)
+    }
+
+    @Test
+    fun open_otherRecordingResetsDialog() = runTest(dispatcher) {
+        val viewModel = PlayerViewModel(FakeRepository(recording), FakeAudioPlayer())
+        viewModel.open(recording)
+        viewModel.showDeleteDialog()
+        assertEquals(PlayerDialog.DELETE, viewModel.state.value.dialog)
+
+        val other = recording.copy(fileName = "备忘.m4a", title = "备忘", filePath = "/tmp/备忘.m4a")
+        viewModel.open(other)
+
+        assertNull(viewModel.state.value.dialog)
+        assertEquals(other, viewModel.state.value.recording)
+        viewModel.close()
+    }
+
+    @Test
+    fun close_clearsOpenDialog() = runTest(dispatcher) {
+        val viewModel = PlayerViewModel(FakeRepository(recording), FakeAudioPlayer())
+        viewModel.open(recording)
+        viewModel.showRenameDialog()
+
+        viewModel.close()
+
+        assertEquals(PlayerUiState(), viewModel.state.value)
+        assertNull(viewModel.state.value.dialog)
+    }
+
+    @Test
+    fun deleteCurrent_successClosesPlayerAndClearsDialog() = runTest(dispatcher) {
+        val fake = FakeAudioPlayer()
+        val viewModel = PlayerViewModel(FakeRepository(recording), fake)
+        viewModel.open(recording)
+        viewModel.showDeleteDialog()
+
+        val deleted = viewModel.deleteCurrent()
+
+        assertTrue(deleted)
+        assertEquals(PlayerUiState(), viewModel.state.value)
+        assertFalse(fake.playing)
+    }
+
+    @Test
+    fun rename_failureKeepsDialogAndRecordingForRetry() = runTest(dispatcher) {
+        val repo = FakeRepository(recording).apply {
+            renameResult = RenameResult.Invalid(NameError.ILLEGAL_CHARACTER)
+        }
+        val viewModel = PlayerViewModel(repo, FakeAudioPlayer())
+        viewModel.open(recording)
+        viewModel.showRenameDialog()
+
+        val result = viewModel.rename("a/b")
+
+        assertEquals(RenameResult.Invalid(NameError.ILLEGAL_CHARACTER), result)
+        assertEquals(PlayerDialog.RENAME, viewModel.state.value.dialog)
+        assertEquals(recording, viewModel.state.value.recording)
+        viewModel.close()
+    }
 }

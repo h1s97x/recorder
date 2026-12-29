@@ -18,6 +18,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
+/** Which self-drawn dialog the player screen is currently showing. */
+enum class PlayerDialog { RENAME, DELETE }
+
 data class PlayerUiState(
     val recording: Recording? = null,
     val isPlaying: Boolean = false,
@@ -26,6 +29,7 @@ data class PlayerUiState(
     val speed: PlaybackSpeed = PlaybackSpeed.X1,
     val completed: Boolean = false,
     val loadFailed: Boolean = false,
+    val dialog: PlayerDialog? = null,
 )
 
 /** Playback screen state holder: play/pause, seek, speed, rename and delete for one recording. */
@@ -103,6 +107,25 @@ class PlayerViewModel(
         player.setSpeed(next.rate)
         runCatching { speedStore?.save(next) }
         _state.update { it.copy(speed = next) }
+    }
+
+    /**
+     * Dialog visibility lives in the (retained) ViewModel state rather than saveable Compose state:
+     * it survives rotation with the open player, but cannot resurface for a later recording once
+     * the process was recreated and the player was closed.
+     */
+    fun showRenameDialog() {
+        if (_state.value.recording == null) return
+        _state.update { it.copy(dialog = PlayerDialog.RENAME) }
+    }
+
+    fun showDeleteDialog() {
+        if (_state.value.recording == null) return
+        _state.update { it.copy(dialog = PlayerDialog.DELETE) }
+    }
+
+    fun dismissDialog() {
+        _state.update { if (it.dialog != null) it.copy(dialog = null) else it }
     }
 
     suspend fun rename(newTitle: String): RenameResult {

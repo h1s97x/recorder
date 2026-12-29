@@ -383,6 +383,30 @@ class FileRecordingStoreTest {
         assertEquals(0L, File(dir, "残留.mp3").length(), "the zero-byte leftover must stay untouched")
     }
 
+    @Test
+    fun importAudio_extensionOnlyDisplayNameFallsBackToDefaultTitleKeepingExtension() = runTest {
+        val ts = 1_700_000_000_000L
+        val expectedTitle = RecordingNaming.defaultTitle(ts, prefix = RecordingNaming.DEFAULT_IMPORT_PREFIX)
+
+        val imported = assertNotNull(store().importAudio(".mp3", { ByteArrayInputStream(byteArrayOf(4, 5)) }, ts))
+
+        assertEquals(expectedTitle, imported.title)
+        assertEquals("$expectedTitle.mp3", imported.fileName)
+        assertTrue(File(dir, "$expectedTitle.mp3").isFile)
+        assertEquals(2L, imported.sizeBytes)
+    }
+
+    @Test
+    fun rename_preservesLastModifiedTime() = runTest {
+        writeRecording("原录音.m4a", bytes = 10, modified = 5_000L)
+
+        val result = store { 9_000L }.rename("原录音.m4a", "改名后")
+
+        val success = assertIs<RenameResult.Success>(result)
+        assertEquals(5_000L, success.recording.createdAtMillis)
+        assertEquals(5_000L, File(dir, "改名后.m4a").lastModified())
+    }
+
     private fun assertInvalid(expected: NameError, result: RenameResult) {
         val invalid = assertIs<RenameResult.Invalid>(result, "expected Invalid($expected) but was $result")
         val validation = NameValidation.Invalid(expected)
