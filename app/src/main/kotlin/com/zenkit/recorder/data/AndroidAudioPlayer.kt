@@ -78,7 +78,11 @@ class AndroidAudioPlayer(context: Context) : AudioPlayer {
         val mp = player ?: return false
         if (!requestFocus()) return false
         resumeOnGain = false
-        return runCatching { mp.start() }.isSuccess
+        // Restore full volume in case a previous session was ducked before losing focus.
+        runCatching { mp.setVolume(1f, 1f) }
+        if (runCatching { mp.start() }.isSuccess) return true
+        abandonFocus()
+        return false
     }
 
     override fun pause() {
@@ -118,6 +122,7 @@ class AndroidAudioPlayer(context: Context) : AudioPlayer {
             AudioManager.AUDIOFOCUS_LOSS -> {
                 resumeOnGain = false
                 abandonFocus()
+                runCatching { mp?.setVolume(1f, 1f) }
                 if (mp != null && isPlaying(mp)) {
                     pauseInternal(mp)
                     onFocusPaused?.invoke()

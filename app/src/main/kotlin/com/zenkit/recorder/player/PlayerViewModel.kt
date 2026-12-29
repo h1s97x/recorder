@@ -145,7 +145,11 @@ class PlayerViewModel(
 
     private fun onFocusResumed() {
         _state.update {
-            if (it.recording != null && !it.loadFailed) it.copy(isPlaying = true, completed = false) else it
+            if (it.recording != null && !it.loadFailed && !it.completed) {
+                it.copy(isPlaying = true, completed = false)
+            } else {
+                it
+            }
         }
     }
 

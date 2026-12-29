@@ -491,6 +491,67 @@ class PlayerViewModelTest {
     }
 
     @Test
+    fun focusResumedAfterCompletionDoesNotRestartPlayback() = runTest(dispatcher) {
+        val fake = FakeAudioPlayer().apply { duration = 6_000L }
+        val viewModel = PlayerViewModel(FakeRepository(recording), fake)
+        viewModel.open(recording)
+
+        fake.complete()
+        assertTrue(viewModel.state.value.completed)
+
+        fake.regainFocus()
+
+        assertTrue(viewModel.state.value.completed)
+        assertFalse(viewModel.state.value.isPlaying, "focus regain must not restart a finished recording")
+        viewModel.close()
+    }
+
+    @Test
+    fun open_afterLoadFailureWithGoodRecordingRecovers() = runTest(dispatcher) {
+        val fake = FakeAudioPlayer().apply { loadError = IllegalStateException("bad file") }
+        val viewModel = PlayerViewModel(FakeRepository(recording), fake)
+        viewModel.open(recording)
+        assertTrue(viewModel.state.value.loadFailed)
+
+        fake.loadError = null
+        viewModel.open(recording)
+
+        assertFalse(viewModel.state.value.loadFailed)
+        assertTrue(viewModel.state.value.isPlaying)
+        viewModel.close()
+    }
+
+    @Test
+    fun cycleSpeedAndSeekIgnoredWithoutRecording() = runTest(dispatcher) {
+        val fake = FakeAudioPlayer()
+        val viewModel = PlayerViewModel(FakeRepository(recording), fake)
+
+        viewModel.cycleSpeed()
+        viewModel.seekTo(1_000L)
+        viewModel.togglePlay()
+
+        assertEquals(PlayerUiState(), viewModel.state.value)
+        assertTrue(fake.speedCalls.isEmpty())
+        assertTrue(fake.seekCalls.isEmpty())
+        assertFalse(fake.playing)
+    }
+
+    @Test
+    fun cycleSpeedIgnoredWhenLoadFailed() = runTest(dispatcher) {
+        val fake = FakeAudioPlayer().apply { loadError = IllegalStateException("bad file") }
+        val store = FakeSpeedStore(PlaybackSpeed.X1)
+        val viewModel = PlayerViewModel(FakeRepository(recording), fake, speedStore = store)
+        viewModel.open(recording)
+
+        viewModel.cycleSpeed()
+
+        assertEquals(PlaybackSpeed.X1, viewModel.state.value.speed)
+        assertEquals(0, store.saveCount)
+        assertTrue(fake.speedCalls.isEmpty())
+        viewModel.close()
+    }
+
+    @Test
     fun close_releasesPlayerAndResetsState() = runTest(dispatcher) {
         val fake = FakeAudioPlayer()
         val viewModel = PlayerViewModel(FakeRepository(recording), fake)
