@@ -31,6 +31,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -60,6 +62,7 @@ fun CircleActionButton(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val haptics = rememberRecorderHaptics()
+    val description = contentDescription
     val bg by animateColorAsState(containerColor, tween(280), label = "circleBg")
     val fg by animateColorAsState(contentColor, tween(280), label = "circleFg")
     val haloAlpha by animateFloatAsState(if (halo) 1f else 0f, tween(320), label = "haloAlpha")
@@ -93,11 +96,12 @@ fun CircleActionButton(
                 .clip(CircleShape)
                 .background(bg)
                 .then(if (border != null) Modifier.border(border, CircleShape) else Modifier)
+                .then(if (description != null) Modifier.semantics { this.contentDescription = description } else Modifier)
                 .clickable(
                     interactionSource = interaction,
                     indication = LocalIndication.current,
                     enabled = enabled,
-                    onClickLabel = onClickLabel ?: contentDescription,
+                    onClickLabel = onClickLabel ?: description,
                     role = Role.Button,
                     onClick = {
                         haptics.tick()

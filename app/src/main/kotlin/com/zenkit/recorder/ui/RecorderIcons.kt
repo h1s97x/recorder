@@ -39,6 +39,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -389,6 +391,7 @@ fun RecorderIconButton(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val haptics = rememberRecorderHaptics()
+    val label = contentDescription
     val target = if (size < 48.dp) 48.dp else size
     Box(
         modifier = modifier
@@ -399,11 +402,12 @@ fun RecorderIconButton(
         Box(
             modifier = Modifier
                 .matchParentSize()
+                .semantics { this.contentDescription = label }
                 .clickable(
                     interactionSource = interaction,
                     indication = null,
                     role = Role.Button,
-                    onClickLabel = contentDescription,
+                    onClickLabel = label,
                     onClick = {
                         haptics.tick()
                         onClick()
