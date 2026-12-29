@@ -48,10 +48,13 @@ ZenKit 录音机（`com.zenkit.recorder`）的完成情况、已知限制与验�
 - [x] F-Droid / fastlane 商店元数据：`fastlane/metadata/android/zh-CN` 与 `en-US` 的标题、短描述、完整描述、`changelogs/1.txt`
 - [x] 同步 `README.md` / `CHANGELOG.md` / `docs/EXECUTION_PLAN.md`（已去掉变更日志标题里的 ZenKit 前缀）
 
+### 体验补全（[Unreleased]）
+
+- [x] 倍速记忆：播放页记住上次选择的倍速（`SharedPrefsPlaybackSpeedStore`），下次打开任意录音沿用该倍速
+
 ## 已知限制与降级项
 
 - 未做列表内直接播放、波形回放、录音剪辑、导入外部音频、另存到公共目录 / 批量导出。
-- 倍速不跨录音记忆（每次打开播放页重置为 1.0×）。
 - 录音文件仅保存在应用专属目录，卸载应用会一并删除；不声明 `READ/WRITE_EXTERNAL_STORAGE`。
 - 时长通过 `MediaMetadataRetriever` 探测，个别损坏文件探测失败时列表显示 `00:00`；播放页以播放器实际时长为准。
 - 未做桌面小组件；fastlane 商店元数据已就绪但尚未发布到任何应用商店；按要求不做账号 / 云同步 / AI 转写 / 通话录音。

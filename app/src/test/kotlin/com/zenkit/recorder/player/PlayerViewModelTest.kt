@@ -94,6 +94,18 @@ class PlayerViewModelTest {
         }
     }
 
+    private class FakeSpeedStore(initial: PlaybackSpeed = PlaybackSpeed.X1) : PlaybackSpeedStore {
+        var saved: PlaybackSpeed = initial
+        var saveCount = 0
+
+        override fun load(): PlaybackSpeed = saved
+
+        override fun save(speed: PlaybackSpeed) {
+            saved = speed
+            saveCount++
+        }
+    }
+
     private class FakeRepository(private val recording: Recording) : RecordingRepository {
         var renameResult: RenameResult? = null
         var deleteResult = true
@@ -245,6 +257,38 @@ class PlayerViewModelTest {
         assertEquals(PlaybackSpeed.X1, viewModel.state.value.speed)
         assertEquals(1.0f, fake.currentSpeed)
         viewModel.close()
+    }
+
+    @Test
+    fun open_appliesRememberedSpeedFromStore() = runTest(dispatcher) {
+        val fake = FakeAudioPlayer()
+        val store = FakeSpeedStore(PlaybackSpeed.X2)
+        val viewModel = PlayerViewModel(FakeRepository(recording), fake, speedStore = store)
+
+        viewModel.open(recording)
+
+        assertEquals(PlaybackSpeed.X2, viewModel.state.value.speed)
+        assertEquals(2.0f, fake.currentSpeed)
+        assertEquals(0, store.saveCount)
+        viewModel.close()
+    }
+
+    @Test
+    fun cycleSpeed_savesAndNextOpenKeepsLastSpeed() = runTest(dispatcher) {
+        val store = FakeSpeedStore(PlaybackSpeed.X1)
+        val first = PlayerViewModel(FakeRepository(recording), FakeAudioPlayer(), speedStore = store)
+        first.open(recording)
+        first.cycleSpeed()
+        assertEquals(PlaybackSpeed.X1_5, store.saved)
+        assertEquals(1, store.saveCount)
+        first.close()
+
+        val fake = FakeAudioPlayer()
+        val second = PlayerViewModel(FakeRepository(recording), fake, speedStore = store)
+        second.open(recording)
+        assertEquals(PlaybackSpeed.X1_5, second.state.value.speed)
+        assertEquals(1.5f, fake.currentSpeed)
+        second.close()
     }
 
     @Test

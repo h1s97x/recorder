@@ -72,7 +72,13 @@ fun RecorderApp(
     )
     val playerViewModel: PlayerViewModel = viewModel(
         factory = viewModelFactory {
-            initializer { PlayerViewModel(container.repository, AndroidAudioPlayer(context.applicationContext)) }
+            initializer {
+                PlayerViewModel(
+                    container.repository,
+                    AndroidAudioPlayer(context.applicationContext),
+                    speedStore = container.playbackSpeedStore,
+                )
+            }
         },
     )
     val playerState by playerViewModel.state.collectAsState()

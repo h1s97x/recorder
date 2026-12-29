@@ -32,6 +32,7 @@ class PlayerViewModel(
     private val repository: RecordingRepository,
     private val player: AudioPlayer,
     private val autoPlay: Boolean = true,
+    private val speedStore: PlaybackSpeedStore? = null,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(PlayerUiState())
@@ -58,8 +59,9 @@ class PlayerViewModel(
         }
         val playerDuration = player.durationMs()
         val duration = if (playerDuration > 0L) playerDuration else recording.durationMs.coerceAtLeast(0L)
-        player.setSpeed(PlaybackSpeed.X1.rate)
-        _state.update { it.copy(durationMs = duration, speed = PlaybackSpeed.X1) }
+        val speed = speedStore?.load() ?: PlaybackSpeed.X1
+        player.setSpeed(speed.rate)
+        _state.update { it.copy(durationMs = duration, speed = speed) }
         if (autoPlay) startPlayback()
         startTicker()
     }
@@ -98,6 +100,7 @@ class PlayerViewModel(
         if (current.recording == null || current.loadFailed) return
         val next = current.speed.next()
         player.setSpeed(next.rate)
+        speedStore?.save(next)
         _state.update { it.copy(speed = next) }
     }
 

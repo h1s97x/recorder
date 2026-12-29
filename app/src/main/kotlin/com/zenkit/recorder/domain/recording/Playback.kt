@@ -11,6 +11,11 @@ enum class PlaybackSpeed(val rate: Float, val label: String) {
         val all = entries
         return all[(ordinal + 1) % all.size]
     }
+
+    companion object {
+        /** Looks up a persisted speed by its enum name, falling back to 1.0× when absent or unknown. */
+        fun fromName(name: String?): PlaybackSpeed = entries.firstOrNull { it.name == name } ?: X1
+    }
 }
 
 object PlaybackMath {

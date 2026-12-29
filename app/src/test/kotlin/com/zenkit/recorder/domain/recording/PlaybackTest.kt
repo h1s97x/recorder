@@ -29,6 +29,14 @@ class PlaybackTest {
     }
 
     @Test
+    fun speedFromName_resolvesKnownNamesAndFallsBackToNormal() {
+        assertEquals(PlaybackSpeed.X2, PlaybackSpeed.fromName("X2"))
+        assertEquals(PlaybackSpeed.X0_5, PlaybackSpeed.fromName("X0_5"))
+        assertEquals(PlaybackSpeed.X1, PlaybackSpeed.fromName(null))
+        assertEquals(PlaybackSpeed.X1, PlaybackSpeed.fromName("unknown"))
+    }
+
+    @Test
     fun clampPosition_boundsToDuration() {
         assertEquals(0L, PlaybackMath.clampPosition(-10L, 5_000L))
         assertEquals(2_500L, PlaybackMath.clampPosition(2_500L, 5_000L))
