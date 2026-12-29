@@ -113,10 +113,12 @@ fun CircleActionButton(
             AnimatedContent(
                 targetState = icon,
                 transitionSpec = {
-                    (fadeIn(tween(180)) + scaleIn(
+                    val enter = fadeIn(tween(180)) + scaleIn(
                         initialScale = 0.55f,
                         animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow),
-                    )) togetherWith (fadeOut(tween(110)) + scaleOut(targetScale = 0.55f))
+                    )
+                    val exit = fadeOut(tween(110)) + scaleOut(targetScale = 0.55f)
+                    enter togetherWith exit
                 },
                 contentAlignment = Alignment.Center,
                 label = "circleIcon",

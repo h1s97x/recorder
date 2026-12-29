@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -42,7 +41,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -60,7 +58,24 @@ fun subtleCardBorder(alpha: Float = 0.75f): BorderStroke =
     BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = alpha))
 
 enum class RecorderIcon {
-    MIC, FILES, PLAY, PAUSE, STOP, REPLAY, SEARCH, CLOSE, MORE, BACK, EDIT, DELETE, SHARE, CHECK, LOCK, INFO, IMPORT, EXPORT,
+    MIC,
+    FILES,
+    PLAY,
+    PAUSE,
+    STOP,
+    REPLAY,
+    SEARCH,
+    CLOSE,
+    MORE,
+    BACK,
+    EDIT,
+    DELETE,
+    SHARE,
+    CHECK,
+    LOCK,
+    INFO,
+    IMPORT,
+    EXPORT,
 }
 
 /** Hand-drawn icons on a 24dp grid so the app does not need the extended icon pack. */

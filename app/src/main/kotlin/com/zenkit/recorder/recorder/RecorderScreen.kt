@@ -408,10 +408,12 @@ private fun CaptureControls(
         targetState = idle,
         modifier = Modifier.fillMaxWidth(),
         transitionSpec = {
-            (fadeIn(tween(220)) + scaleIn(
+            val enter = fadeIn(tween(220)) + scaleIn(
                 initialScale = 0.9f,
                 animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
-            )) togetherWith (fadeOut(tween(140)) + scaleOut(targetScale = 0.9f))
+            )
+            val exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.9f)
+            enter togetherWith exit
         },
         contentAlignment = Alignment.Center,
         label = "captureControls",

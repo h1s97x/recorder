@@ -36,7 +36,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -125,17 +124,19 @@ fun RecorderApp(
             modifier = Modifier.fillMaxSize(),
             transitionSpec = {
                 if (targetState) {
-                    (slideInVertically(
+                    val enter = slideInVertically(
                         animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
                         initialOffsetY = { it / 5 },
-                    ) + fadeIn(tween(260, delayMillis = 30))) togetherWith
-                        (fadeOut(tween(200)) + scaleOut(targetScale = 0.97f, animationSpec = tween(260)))
+                    ) + fadeIn(tween(260, delayMillis = 30))
+                    val exit = fadeOut(tween(200)) + scaleOut(targetScale = 0.97f, animationSpec = tween(260))
+                    enter togetherWith exit
                 } else {
-                    (fadeIn(tween(260)) + scaleIn(initialScale = 0.97f, animationSpec = tween(280))) togetherWith
-                        (slideOutVertically(
-                            animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow),
-                            targetOffsetY = { it / 5 },
-                        ) + fadeOut(tween(200)))
+                    val enter = fadeIn(tween(260)) + scaleIn(initialScale = 0.97f, animationSpec = tween(280))
+                    val exit = slideOutVertically(
+                        animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow),
+                        targetOffsetY = { it / 5 },
+                    ) + fadeOut(tween(200))
+                    enter togetherWith exit
                 }
             },
             label = "playerLayer",
@@ -155,12 +156,13 @@ fun RecorderApp(
                             .statusBarsPadding(),
                         transitionSpec = {
                             val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
-                            (fadeIn(tween(240, delayMillis = 50)) + slideInHorizontally(
+                            val enter = fadeIn(tween(240, delayMillis = 50)) + slideInHorizontally(
                                 animationSpec = tween(300, easing = FastOutSlowInEasing),
-                            ) { dir * it / 12 }) togetherWith
-                                (fadeOut(tween(170)) + slideOutHorizontally(
-                                    animationSpec = tween(240, easing = FastOutSlowInEasing),
-                                ) { -dir * it / 14 })
+                            ) { dir * it / 12 }
+                            val exit = fadeOut(tween(170)) + slideOutHorizontally(
+                                animationSpec = tween(240, easing = FastOutSlowInEasing),
+                            ) { -dir * it / 14 }
+                            enter togetherWith exit
                         },
                         label = "tabContent",
                     ) { tab ->

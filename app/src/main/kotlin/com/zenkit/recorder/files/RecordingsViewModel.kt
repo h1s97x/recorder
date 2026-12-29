@@ -24,7 +24,7 @@ class RecordingsViewModel(
     private val exporter: RecordingExporter? = null,
 ) : ViewModel() {
 
-    private val _all = MutableStateFlow<List<Recording>>(emptyList())
+    private val _recordings = MutableStateFlow<List<Recording>>(emptyList())
     private val _query = MutableStateFlow("")
     private val _loaded = MutableStateFlow(false)
     private val _importing = MutableStateFlow(false)
@@ -35,11 +35,11 @@ class RecordingsViewModel(
     val importing: StateFlow<Boolean> = _importing.asStateFlow()
     val exporting: StateFlow<Boolean> = _exporting.asStateFlow()
 
-    val totalCount: StateFlow<Int> = _all
+    val totalCount: StateFlow<Int> = _recordings
         .map { it.size }
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
-    val recordings: StateFlow<List<Recording>> = combine(_all, _query) { list, keyword ->
+    val recordings: StateFlow<List<Recording>> = combine(_recordings, _query) { list, keyword ->
         RecordingQuery.filter(list, keyword)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
@@ -53,7 +53,7 @@ class RecordingsViewModel(
     /** Reloads the library; a failing repository keeps the previous list instead of crashing the scope. */
     private suspend fun reloadLibrary() {
         try {
-            _all.value = repository.loadAll()
+            _recordings.value = repository.loadAll()
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Throwable) {
@@ -63,11 +63,11 @@ class RecordingsViewModel(
 
     /** Finds a loaded recording by file name, bypassing the current search filter. */
     internal fun recordingByFileName(fileName: String): Recording? =
-        _all.value.firstOrNull { it.fileName == fileName }
+        _recordings.value.firstOrNull { it.fileName == fileName }
 
     /** Resolves a recording by file name, falling back to the repository when the list is not loaded yet. */
     internal suspend fun resolveRecording(fileName: String): Recording? {
-        _all.value.firstOrNull { it.fileName == fileName }?.let { return it }
+        _recordings.value.firstOrNull { it.fileName == fileName }?.let { return it }
         return try {
             repository.loadAll().firstOrNull { it.fileName == fileName }
         } catch (cancel: CancellationException) {
@@ -173,7 +173,7 @@ class RecordingsViewModel(
             return
         }
         exportFrom({
-            val items = _all.value.ifEmpty { repository.loadAll() }
+            val items = _recordings.value.ifEmpty { repository.loadAll() }
             exporter.exportAllTo(treeUri, items)
         }, onResult)
     }
