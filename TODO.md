@@ -62,7 +62,7 @@ ZenKit 录音机（`com.zenkit.recorder`）的完成情况、已知限制与验�
 
 ### 已实测
 
-- [x] JVM 单元测试 93 项全部通过（领域层、`FileRecordingStore`、`RecordingsViewModel`、`PlayerViewModel`），`:app:assembleDebug` 通过（最终 APK 11,045,089 字节）
+- [x] JVM 单元测试 93 项全部通过（领域层、`FileRecordingStore`、`RecordingsViewModel`、`PlayerViewModel`），`:app:assembleDebug` 通过（debug APK 约 10.5 MB，`versionName 0.2.1` / `versionCode 3`）
 - [x] 2026-12-28，Android 16（API 36）模拟器 `emulator-5554`：核心链路（权限引导、录音 / 暂停 / 继续 / 结束保存、后台与熄屏约 4 秒继续录制、前台服务与通知、列表、自动播放 / 暂停 / 1.5× 倍速、重命名、分享面板、删除二次确认与空状态、通知点击回到录音页）
 - [x] 2026-12-28，同模拟器浅色 / 深色截图：无权限引导、空闲首页、录音中、暂停、停止后回空闲、文件列表、播放中 / 播放完成 / 倍速 1.5× 高亮、重命名弹层（含输入法弹起）
 - [x] 2026-12-28，同模拟器列表搜索与重命名校验：搜索过滤、计数胶囊「找到 1 条录音」、清除按钮保留键盘、输入法「搜索」键收起键盘、非法名称 `a/b` 内联错误
