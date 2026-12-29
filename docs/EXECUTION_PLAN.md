@@ -108,6 +108,8 @@
 - [x] `RecordingsViewModel` / `PlayerViewModel` 的 `rename`、`delete` / `deleteCurrent` 捕获仓库异常并返回失败结果；倍速存储读取失败回退 1.0×、保存失败仍推进当前倍速
 - [x] `Dialogs.kt` 重命名 / 删除确认协程异常兜底，提交成功后保持 `busy` 至关闭动画结束防连点；`PlayerScreen` 重命名 / 删除弹层开关改为 `rememberSaveable`
 - [x] 第二轮单测：`:app:testDebugUnitTest`（180 项通过，新增 31 项，含新增 `RecorderControllerTest`）与 `:app:assembleDebug` 通过；`verifyReleaseMetadata` 通过
+- [x] 协程取消透传：`RecordingsViewModel`（`reloadLibrary` / `resolveRecording` / `rename` / `delete` / `importFrom` / `exportFrom`）、`PlayerViewModel`（`rename` / `deleteCurrent`）、`Dialogs.kt` 重命名 / 删除确认提交重新抛出 `CancellationException`；导入 / 导出取消经 `finally` 复位状态且不回调结果
+- [x] 第三轮单测：`:app:testDebugUnitTest`（213 项通过，新增 33 项：存储 / 命名 / 格式化 / 倍速 / 时钟边界，两处 ViewModel 取消透传与加载失败态）与 `:app:assembleDebug` 通过；`verifyReleaseMetadata` 通过
 
 ## P5 — Release
 
