@@ -52,6 +52,11 @@
     <string name="import_success">已导入音频</string>
     <string name="import_failed">导入失败</string>
     <string name="import_default_name_prefix">导入</string>
+    <string name="files_action_export">另存到…</string>
+    <string name="files_action_export_all">全部导出到文件夹</string>
+    <string name="export_success">已另存所选录音</string>
+    <string name="export_failed">导出失败</string>
+    <string name="export_all_result">已导出 %1$d 条录音</string>
     <string name="files_search_empty_title">没有找到匹配的录音</string>
     <string name="files_search_empty_subtitle">换个关键词试试</string>
     <string name="files_meta_line">时长 %1$s · %2$s</string>

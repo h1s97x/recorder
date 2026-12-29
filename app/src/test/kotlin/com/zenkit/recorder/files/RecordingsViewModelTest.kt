@@ -225,4 +225,33 @@ class RecordingsViewModelTest {
         assertEquals(loadsBefore, repo.loadCount)
         assertEquals(listOf("保留"), viewModel.recordings.value.map { it.title })
     }
+
+    @Test
+    fun exportFrom_reportsCountAndTogglesState() = runTest(dispatcher) {
+        val viewModel = RecordingsViewModel(FakeRepository(emptyList()))
+        var exportingDuring = false
+        var result: Int? = null
+
+        viewModel.exportFrom({
+            exportingDuring = viewModel.exporting.value
+            3
+        }) { result = it }
+        advanceUntilIdle()
+
+        assertTrue(exportingDuring)
+        assertEquals(3, result)
+        assertFalse(viewModel.exporting.value)
+    }
+
+    @Test
+    fun exportFrom_exceptionReportsZero() = runTest(dispatcher) {
+        val viewModel = RecordingsViewModel(FakeRepository(emptyList()))
+        var result: Int? = null
+
+        viewModel.exportFrom({ throw IllegalStateException("no write access") }) { result = it }
+        advanceUntilIdle()
+
+        assertEquals(0, result)
+        assertFalse(viewModel.exporting.value)
+    }
 }

@@ -16,20 +16,23 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/** Recording library: loading, search, rename, delete and importing external audio. */
+/** Recording library: loading, search, rename, delete, importing and exporting recordings. */
 class RecordingsViewModel(
     private val repository: RecordingRepository,
     private val importer: AudioImporter? = null,
+    private val exporter: RecordingExporter? = null,
 ) : ViewModel() {
 
     private val _all = MutableStateFlow<List<Recording>>(emptyList())
     private val _query = MutableStateFlow("")
     private val _loaded = MutableStateFlow(false)
     private val _importing = MutableStateFlow(false)
+    private val _exporting = MutableStateFlow(false)
 
     val query: StateFlow<String> = _query.asStateFlow()
     val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
     val importing: StateFlow<Boolean> = _importing.asStateFlow()
+    val exporting: StateFlow<Boolean> = _exporting.asStateFlow()
 
     val totalCount: StateFlow<Int> = _all
         .map { it.size }
@@ -86,6 +89,42 @@ class RecordingsViewModel(
             }
             _importing.value = false
             onResult(recording != null)
+        }
+    }
+
+    /** Saves a copy of [recording] to the document [uri] picked via the system save dialog. */
+    fun exportAudio(uri: Uri, recording: Recording, onResult: (Boolean) -> Unit = {}) {
+        val exporter = exporter
+        if (exporter == null) {
+            onResult(false)
+            return
+        }
+        exportFrom({ if (exporter.exportTo(uri, recording)) 1 else 0 }) { count -> onResult(count > 0) }
+    }
+
+    /** Exports every recording into the folder tree [treeUri]; [onResult] receives how many files were written. */
+    fun exportAllTo(treeUri: Uri, onResult: (Int) -> Unit = {}) {
+        val exporter = exporter
+        if (exporter == null) {
+            onResult(0)
+            return
+        }
+        exportFrom({
+            val items = _all.value.ifEmpty { repository.loadAll() }
+            exporter.exportAllTo(treeUri, items)
+        }, onResult)
+    }
+
+    internal fun exportFrom(source: suspend () -> Int, onResult: (Int) -> Unit = {}) {
+        viewModelScope.launch {
+            _exporting.value = true
+            val count = try {
+                source().coerceAtLeast(0)
+            } catch (_: Throwable) {
+                0
+            }
+            _exporting.value = false
+            onResult(count)
         }
     }
 }

@@ -52,10 +52,11 @@ ZenKit 录音机（`com.zenkit.recorder`）的完成情况、已知限制与验�
 
 - [x] 倍速记忆：播放页记住上次选择的倍速（`SharedPrefsPlaybackSpeedStore`），下次打开任意录音沿用该倍速
 - [x] 导入外部音频：文件页右上角导入按钮 → 系统文件选择器（SAF，`OpenDocument`，`audio/*`），`AndroidAudioImporter` 读取显示名并复制到应用专属目录；支持 `.m4a/.mp3/.wav/.ogg/.flac/.aac/.amr/.opus/.3gp` 多扩展名入库、重命名保留原扩展名、分享使用对应 MIME；名称非法或缺失时回退为本地化的「导入_时间戳」；无需存储权限
+- [x] 另存与批量导出：录音卡片菜单「另存到…」（SAF `CreateDocument`）把单条录音副本保存到用户选择的位置；列表底部「全部导出到文件夹」（SAF `OpenDocumentTree` + `DocumentsContract.createDocument`）一次导出全部录音并提示导出条数；`AndroidRecordingExporter` 在 IO 线程按原文件名与对应 MIME 写入，无需存储权限
 
 ## 已知限制与降级项
 
-- 未做列表内直接播放、波形回放、录音剪辑、另存到公共目录 / 批量导出。
+- 未做列表内直接播放、波形回放、录音剪辑。
 - 录音文件仅保存在应用专属目录，卸载应用会一并删除；不声明 `READ/WRITE_EXTERNAL_STORAGE`。
 - 时长通过 `MediaMetadataRetriever` 探测，个别损坏文件探测失败时列表显示 `00:00`；播放页以播放器实际时长为准。
 - 未做桌面小组件；fastlane 商店元数据已就绪但尚未发布到任何应用商店；按要求不做账号 / 云同步 / AI 转写 / 通话录音。
@@ -65,6 +66,7 @@ ZenKit 录音机（`com.zenkit.recorder`）的完成情况、已知限制与验�
 
 - [x] 音频焦点与耳机拔出处理（播放暂停 / 录音避让）
 - [x] 导入外部音频（SAF 文件选择器，多格式入库）
+- [x] 录音另存与批量导出（SAF 保存文件 / 选择文件夹，无需存储权限）
 - [ ] 真机验收：通知栏动作按钮实际点击、熄屏长时录制与 Doze、不同国产 ROM 后台限制
 - [ ] 小屏（720p 及以下）布局复查（需设备或模拟器）
 - [x] zh/en i18n
@@ -94,6 +96,7 @@ ZenKit 录音机（`com.zenkit.recorder`）的完成情况、已知限制与验�
 - [x] 2026-12-29 修复后重新构建：`:app:testDebugUnitTest` 93 项通过、`:app:assembleDebug` 成功
 - [x] 2026-12-29（[Unreleased] 音频焦点 / 多语言 / 商店元数据）：`:app:testDebugUnitTest` 101 项通过（新增播放焦点 3 项、英文日期格式 3 项、默认命名前缀 2 项），`:app:assembleDebug` 成功（`versionName 0.0.1` / `versionCode 1`，debug APK 11,463,207 字节）；按要求本轮未启用模拟器 / AVD，运行期表现见下方未覆盖项
 - [x] 2026-12-29（[Unreleased] 倍速记忆 / 导入外部音频）：`:app:testDebugUnitTest` 118 项通过（倍速记忆新增 3 项，导入外部音频新增 14 项：多扩展名识别、`importTitle` 保留 / 去重 / 截断 / 回退、字节复制、失败清理、多格式加载、重命名保留扩展名、ViewModel 导入状态），`:app:assembleDebug` 成功（`versionName 0.0.1` / `versionCode 1`，debug APK 11,465,019 字节）；按要求未启用模拟器 / AVD，运行期表现见下方未覆盖项
+- [x] 2026-12-29（[Unreleased] 另存与批量导出）：`:app:testDebugUnitTest` 121 项通过（新增 3 项：ViewModel 导出状态 / 计数 / 异常归零，`RecordingSharer.mimeTypeFor` 9 种扩展名映射），`:app:assembleDebug` 成功（`versionName 0.0.1` / `versionCode 1`，debug APK 11,467,331 字节）；按要求未启用模拟器 / AVD，运行期表现见下方未覆盖项
 
 ### 尚未覆盖（未能验证，不视为已完成）
 
@@ -105,6 +108,7 @@ ZenKit 录音机（`com.zenkit.recorder`）的完成情况、已知限制与验�
 - [ ] 音频焦点与耳机拔出 / 蓝牙断开的运行期行为（播放暂停与短暂打断后自动恢复、压低音量、录音被抢占自动暂停）——本轮只有单测与编译覆盖
 - [ ] 英文界面实际显示、英文默认录音名与日期格式、Android 13+ 按应用语言切换——本轮未上机
 - [ ] 导入外部音频的系统文件选择器、文件复制入库、导入中进度与结果提示——本轮只有单测与编译覆盖
+- [ ] 另存到… / 全部导出到文件夹的系统保存与选目录界面、文件写入与提示——本轮只有单测与编译覆盖
 - [ ] 倍速记忆跨录音重开后的实际生效路径（打开任意录音自动沿用上次倍速）——本轮只有单测与编译覆盖
 - [ ] fastlane 元数据被 F-Droid 等商店实际解析（需发布流程）
 - [ ] 真机及国产 ROM 验收（后台限制、Doze）

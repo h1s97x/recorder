@@ -66,6 +66,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -99,6 +100,7 @@ fun RecordingsScreen(
     onOpenPlayer: (Recording) -> Unit,
     onMessage: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    onMessageText: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val recordings by viewModel.recordings.collectAsState()
@@ -106,13 +108,35 @@ fun RecordingsScreen(
     val total by viewModel.totalCount.collectAsState()
     val loaded by viewModel.loaded.collectAsState()
     val importing by viewModel.importing.collectAsState()
+    val exporting by viewModel.exporting.collectAsState()
     var renameTarget by remember { mutableStateOf<Recording?>(null) }
     var deleteTarget by remember { mutableStateOf<Recording?>(null) }
+    var exportTarget by remember { mutableStateOf<Recording?>(null) }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             viewModel.importAudio(uri) { ok ->
                 onMessage(if (ok) R.string.import_success else R.string.import_failed)
+            }
+        }
+    }
+    val exportOneLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/*")) { uri ->
+        val target = exportTarget
+        exportTarget = null
+        if (uri != null && target != null) {
+            viewModel.exportAudio(uri, target) { ok ->
+                onMessage(if (ok) R.string.export_success else R.string.export_failed)
+            }
+        }
+    }
+    val exportAllLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeUri ->
+        if (treeUri != null) {
+            viewModel.exportAllTo(treeUri) { count ->
+                if (count > 0) {
+                    onMessageText(context.getString(R.string.export_all_result, count))
+                } else {
+                    onMessage(R.string.export_failed)
+                }
             }
         }
     }
@@ -221,11 +245,22 @@ fun RecordingsScreen(
                                 recording = recording,
                                 onClick = { onOpenPlayer(recording) },
                                 onRename = { renameTarget = recording },
+                                onExport = {
+                                    exportTarget = recording
+                                    exportOneLauncher.launch(recording.fileName)
+                                },
                                 onShare = {
                                     if (!RecordingSharer.share(context, recording)) onMessage(R.string.share_failed)
                                 },
                                 onDelete = { deleteTarget = recording },
                                 index = index,
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
+                        item(key = "export_all") {
+                            ExportAllButton(
+                                exporting = exporting,
+                                onClick = { exportAllLauncher.launch(null) },
                                 modifier = Modifier.animateItem(),
                             )
                         }
@@ -363,6 +398,7 @@ private fun RecordingCard(
     recording: Recording,
     onClick: () -> Unit,
     onRename: () -> Unit,
+    onExport: () -> Unit,
     onShare: () -> Unit,
     onDelete: () -> Unit,
     index: Int,
@@ -501,6 +537,22 @@ private fun RecordingCard(
                     DropdownMenuItem(
                         text = {
                             Text(
+                                text = stringResource(R.string.files_action_export),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = scheme.onSurface,
+                            )
+                        },
+                        leadingIcon = {
+                            RecorderIconImage(RecorderIcon.EXPORT, Modifier.size(20.dp), tint = scheme.onSurface)
+                        },
+                        onClick = {
+                            menuOpen = false
+                            onExport()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
                                 text = stringResource(R.string.files_action_share),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = scheme.onSurface,
@@ -533,6 +585,69 @@ private fun RecordingCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ExportAllButton(
+    exporting: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    if (exporting) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(54.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(22.dp),
+                color = scheme.primary,
+                strokeWidth = 2.dp,
+            )
+        }
+        return
+    }
+    val interaction = remember { MutableInteractionSource() }
+    val haptics = rememberRecorderHaptics()
+    val label = stringResource(R.string.files_action_export_all)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(54.dp)
+            .pressScale(interaction, RecorderMotion.PRESS_SCALE)
+            .clip(RecorderPillShape)
+            .background(scheme.surface)
+            .border(1.dp, scheme.outlineVariant.copy(alpha = 0.8f), RecorderPillShape)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClickLabel = label,
+                onClick = {
+                    haptics.tick()
+                    onClick()
+                },
+            )
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RecorderIconImage(
+            icon = RecorderIcon.EXPORT,
+            modifier = Modifier.size(20.dp),
+            tint = scheme.onSurface,
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleMedium,
+            color = scheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

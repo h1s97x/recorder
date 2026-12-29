@@ -43,7 +43,7 @@
 - [x] 通知渠道（低重要性、静音、不角标）
 - [x] `FileProvider`（仅暴露应用专属录音目录）
 - [x] 音频焦点与耳机拔出处理（播放暂停 / 自动恢复、录音避让）
-- [ ] 录音文件另存到公共目录 / 批量导出
+- [x] 录音文件另存到公共目录 / 批量导出（SAF `CreateDocument` 单条另存 + `OpenDocumentTree` 批量导出，无需存储权限）
 
 ## P5.5 — 视觉与动效升级（0.2.0，不扩功能）
 
@@ -91,7 +91,7 @@
 
 - [x] 倍速记忆：`PlaybackSpeedStore` + `SharedPrefsPlaybackSpeedStore`，`PlayerViewModel` 打开录音时读取、切换倍速时保存；`PlaybackSpeed.fromName` 按枚举名反序列化，未知值回退 1.0×
 - [x] 导入外部音频：`AudioImporter` / `AndroidAudioImporter`（SAF `OpenDocument` + `OpenableColumns.DISPLAY_NAME`）→ `RecordingRepository.importAudio`；`FileRecordingStore` 支持多音频扩展名、`.part` 临时文件复制与失败清理、多格式重命名保留扩展名；`RecordingNaming.importTitle` 保留合法源文件名、超长截断、非法 / 缺失回退本地化「导入_时间戳」并去重；`RecordingSharer.mimeTypeFor` 按扩展名给出 MIME；文件页标题栏导入按钮 + 导入中进度指示 + 结果 Snackbar；zh/en 新增 4 条文案
-- [ ] 另存到公共目录 / 批量导出
+- [x] 另存到公共目录 / 批量导出：`RecordingExporter` / `AndroidRecordingExporter`（SAF `CreateDocument` + `OpenDocumentTree` + `DocumentsContract.createDocument`，IO 线程按原文件名与对应 MIME 写入），文件页卡片菜单「另存到…」+ 列表底部「全部导出到文件夹」；zh/en 新增 5 条文案
 - [ ] 桌面小组件
 - [ ] 版本与变更日志自动化
 

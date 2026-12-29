@@ -52,6 +52,11 @@
     <string name="import_success">Audio imported</string>
     <string name="import_failed">Import failed</string>
     <string name="import_default_name_prefix">Imported</string>
+    <string name="files_action_export">Save a copy…</string>
+    <string name="files_action_export_all">Export all to folder</string>
+    <string name="export_success">Recording saved to the chosen location</string>
+    <string name="export_failed">Export failed</string>
+    <string name="export_all_result">Exported %1$d recordings</string>
     <string name="files_search_empty_title">No matching recordings</string>
     <string name="files_search_empty_subtitle">Try a different keyword</string>
     <string name="files_meta_line">Duration %1$s · %2$s</string>

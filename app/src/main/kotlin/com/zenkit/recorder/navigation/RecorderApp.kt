@@ -45,6 +45,7 @@ import com.zenkit.recorder.R
 import com.zenkit.recorder.RecorderApplication
 import com.zenkit.recorder.data.AndroidAudioPlayer
 import com.zenkit.recorder.files.AndroidAudioImporter
+import com.zenkit.recorder.files.AndroidRecordingExporter
 import com.zenkit.recorder.files.RecordingsScreen
 import com.zenkit.recorder.files.RecordingsViewModel
 import com.zenkit.recorder.player.PlayerScreen
@@ -74,6 +75,7 @@ fun RecorderApp(
                 RecordingsViewModel(
                     container.repository,
                     AndroidAudioImporter(context.applicationContext, container.repository),
+                    AndroidRecordingExporter(context.applicationContext),
                 )
             }
         },
@@ -173,6 +175,7 @@ fun RecorderApp(
                                 viewModel = recordingsViewModel,
                                 onOpenPlayer = { recording -> playerViewModel.open(recording) },
                                 onMessage = showMessage,
+                                onMessageText = showText,
                             )
                         }
                     }
