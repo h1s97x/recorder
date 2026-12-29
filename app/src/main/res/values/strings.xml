@@ -47,7 +47,11 @@
     <string name="files_search_hint">搜索录音名称</string>
     <string name="files_search_clear">清除搜索</string>
     <string name="files_empty_title">暂无录音</string>
-    <string name="files_empty_subtitle">录制的音频会保存在这里\n点击底部「录音」开始第一次录制</string>
+    <string name="files_empty_subtitle">录制的音频会保存在这里\n点击底部「录音」开始录制，或点右上角导入音频</string>
+    <string name="files_action_import">导入音频</string>
+    <string name="import_success">已导入音频</string>
+    <string name="import_failed">导入失败</string>
+    <string name="import_default_name_prefix">导入</string>
     <string name="files_search_empty_title">没有找到匹配的录音</string>
     <string name="files_search_empty_subtitle">换个关键词试试</string>
     <string name="files_meta_line">时长 %1$s · %2$s</string>

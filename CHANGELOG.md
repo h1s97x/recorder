@@ -13,6 +13,7 @@ The format is based on Keep a Changelog.
 - **英文界面（zh/en）**：新增 `values-en/strings.xml`，覆盖全部 81 条文案；默认录音名前缀（`Recording_yyyyMMdd_HHmmss`）与日期格式（`Today 16:30` / `Yesterday` / `Dec 27 16:30` / `Dec 27, 2025 16:30`）按系统语言本地化；新增 `res/xml/locales_config.xml` 并接入 `android:localeConfig`，Android 13+ 可在系统设置中单独为本应用选择语言。中文界面与默认命名保持不变。
 - **商店元数据**：新增 `fastlane/metadata/android/zh-CN` 与 `en-US` 的标题、短描述、完整描述及版本变更日志（`changelogs/1.txt`），供 F-Droid 等商店读取；同步更新 `README.md`、`TODO.md`、`docs/EXECUTION_PLAN.md` 的已知限制与完成状态。
 - **倍速记忆**：播放页记住上次选择的倍速（`SharedPrefsPlaybackSpeedStore` 持久化），下次打开任意录音自动沿用并应用到播放器，不再每次重置为 1.0×。
+- **导入外部音频**：文件页标题右侧新增导入按钮，调用系统文件选择器（SAF `OpenDocument`，`audio/*`）选取外部音频；`AndroidAudioImporter` 读取显示名后由 `FileRecordingStore.importAudio` 以 `.part` 临时文件复制到应用专属目录，失败或空文件自动清理。音频库支持 `.m4a/.mp3/.wav/.ogg/.flac/.aac/.amr/.opus/.3gp` 多扩展名，重命名保留原扩展名，分享按扩展名匹配 MIME 类型；源文件名非法或缺失时回退为本地化的「导入_时间戳」（英文为 `Imported_...`）并自动去重。无需任何存储权限，列表空状态文案同步补充导入引导。
 
 ## [0.0.1] - 2026-12-29
 

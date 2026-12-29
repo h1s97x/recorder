@@ -16,6 +16,7 @@ class AppContainer(context: Context) {
     val repository: RecordingRepository = FileRecordingStore(
         recordingsDir,
         titlePrefix = context.getString(R.string.recording_default_name_prefix),
+        importPrefix = context.getString(R.string.import_default_name_prefix),
         durationProbe = AndroidDurationProbe::probe,
     )
 

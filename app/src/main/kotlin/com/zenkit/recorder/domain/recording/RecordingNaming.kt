@@ -17,6 +17,10 @@ object RecordingNaming {
     const val EXTENSION = ".m4a"
     const val MAX_TITLE_LENGTH = 60
     const val DEFAULT_PREFIX = "录音"
+    const val DEFAULT_IMPORT_PREFIX = "导入"
+
+    /** Extensions accepted in the recording library (recorded `.m4a` plus imported audio). */
+    val AUDIO_EXTENSIONS = listOf(".m4a", ".mp3", ".wav", ".ogg", ".flac", ".aac", ".amr", ".opus", ".3gp")
 
     private val ILLEGAL_CHARS = setOf('/', '\\', ':', '*', '?', '"', '<', '>', '|')
     private val STAMP_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", Locale.ROOT)
@@ -31,10 +35,51 @@ object RecordingNaming {
         return "${prefix}_$stamp"
     }
 
-    fun titleFor(fileName: String): String =
-        if (fileName.endsWith(EXTENSION)) fileName.dropLast(EXTENSION.length) else fileName
+    fun isAudioFile(fileName: String): Boolean {
+        val lower = fileName.lowercase()
+        return AUDIO_EXTENSIONS.any { lower.endsWith(it) }
+    }
 
-    fun fileNameFor(title: String): String = title + EXTENSION
+    /** Extension of a library file (lowercased), falling back to [EXTENSION] for unknown names. */
+    fun extensionFor(fileName: String?): String {
+        val lower = fileName?.lowercase().orEmpty()
+        return AUDIO_EXTENSIONS.firstOrNull { lower.endsWith(it) } ?: EXTENSION
+    }
+
+    fun titleFor(fileName: String): String {
+        val extension = AUDIO_EXTENSIONS.firstOrNull { fileName.lowercase().endsWith(it) }
+        return if (extension != null && fileName.length > extension.length) {
+            fileName.dropLast(extension.length)
+        } else {
+            fileName
+        }
+    }
+
+    fun fileNameFor(title: String, extension: String = EXTENSION): String = title + extension
+
+    /** Title for an imported file: keeps the source file name when valid, otherwise falls back to [prefix]. */
+    fun importTitle(
+        displayName: String?,
+        timestampMillis: Long,
+        zone: ZoneId = ZoneId.systemDefault(),
+        prefix: String = DEFAULT_IMPORT_PREFIX,
+        existingTitles: Set<String> = emptySet(),
+    ): String {
+        val cleaned = displayName
+            ?.substringAfterLast('/')
+            ?.substringAfterLast('\\')
+            ?.trim()
+            .orEmpty()
+        val extension = AUDIO_EXTENSIONS.firstOrNull { cleaned.lowercase().endsWith(it) }
+        val raw = if (extension != null) cleaned.dropLast(extension.length) else cleaned.substringBeforeLast('.', cleaned)
+        val candidate = raw.trim().take(MAX_TITLE_LENGTH).trim()
+        val base = if (candidate.isNotEmpty() && validate(candidate) is NameValidation.Valid) {
+            candidate
+        } else {
+            defaultTitle(timestampMillis, zone, prefix)
+        }
+        return uniqueTitle(base, existingTitles)
+    }
 
     /** Returns [base] if free, otherwise `base (2)`, `base (3)` ... */
     fun uniqueTitle(base: String, existingTitles: Set<String>): String {

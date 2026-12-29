@@ -44,6 +44,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.zenkit.recorder.R
 import com.zenkit.recorder.RecorderApplication
 import com.zenkit.recorder.data.AndroidAudioPlayer
+import com.zenkit.recorder.files.AndroidAudioImporter
 import com.zenkit.recorder.files.RecordingsScreen
 import com.zenkit.recorder.files.RecordingsViewModel
 import com.zenkit.recorder.player.PlayerScreen
@@ -68,7 +69,14 @@ fun RecorderApp(
     }
     val recorderViewModel: RecorderViewModel = viewModel()
     val recordingsViewModel: RecordingsViewModel = viewModel(
-        factory = viewModelFactory { initializer { RecordingsViewModel(container.repository) } },
+        factory = viewModelFactory {
+            initializer {
+                RecordingsViewModel(
+                    container.repository,
+                    AndroidAudioImporter(context.applicationContext, container.repository),
+                )
+            }
+        },
     )
     val playerViewModel: PlayerViewModel = viewModel(
         factory = viewModelFactory {

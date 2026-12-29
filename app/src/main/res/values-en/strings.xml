@@ -47,7 +47,11 @@
     <string name="files_search_hint">Search recordings</string>
     <string name="files_search_clear">Clear search</string>
     <string name="files_empty_title">No recordings yet</string>
-    <string name="files_empty_subtitle">Your recordings will appear here.\nTap “Record” at the bottom to make your first recording.</string>
+    <string name="files_empty_subtitle">Your recordings will appear here.\nTap “Record” at the bottom or the import button at the top right.</string>
+    <string name="files_action_import">Import audio</string>
+    <string name="import_success">Audio imported</string>
+    <string name="import_failed">Import failed</string>
+    <string name="import_default_name_prefix">Imported</string>
     <string name="files_search_empty_title">No matching recordings</string>
     <string name="files_search_empty_subtitle">Try a different keyword</string>
     <string name="files_meta_line">Duration %1$s · %2$s</string>

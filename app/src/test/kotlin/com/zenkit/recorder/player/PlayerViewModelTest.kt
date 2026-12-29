@@ -23,6 +23,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import java.io.InputStream
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlayerViewModelTest {
@@ -118,6 +119,9 @@ class PlayerViewModelTest {
             renameResult ?: RenameResult.Success(recording.copy(title = newTitle.trim(), fileName = "${newTitle.trim()}.m4a"))
 
         override suspend fun delete(fileName: String): Boolean = deleteResult
+
+        override suspend fun importAudio(displayName: String?, open: () -> InputStream, timestampMillis: Long): Recording? =
+            error("not used")
     }
 
     private val recording = Recording(

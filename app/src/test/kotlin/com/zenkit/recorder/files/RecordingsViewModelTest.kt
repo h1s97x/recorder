@@ -19,6 +19,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import java.io.InputStream
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RecordingsViewModelTest {
@@ -54,6 +55,9 @@ class RecordingsViewModelTest {
             deleteResult?.let { return it }
             return items.removeAll { it.fileName == fileName }
         }
+
+        override suspend fun importAudio(displayName: String?, open: () -> InputStream, timestampMillis: Long): Recording? =
+            error("not used")
     }
 
     private fun recording(title: String, createdAt: Long) = Recording(
@@ -174,5 +178,51 @@ class RecordingsViewModelTest {
         assertFalse(deleted)
         assertEquals(listOf("保留"), viewModel.recordings.value.map { it.title })
         assertEquals(loadsBefore, repo.loadCount)
+    }
+
+    @Test
+    fun importFrom_successRefreshesLibraryAndReportsTrue() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("旧", 100L)))
+        val viewModel = RecordingsViewModel(repo)
+        viewModel.refresh()
+        advanceUntilIdle()
+        var result: Boolean? = null
+        var importingDuring = false
+
+        viewModel.importFrom({
+            importingDuring = viewModel.importing.value
+            recording("导入", 500L)
+                .copy(fileName = "导入.mp3")
+                .also { repo.items += it }
+        }) { result = it }
+        advanceUntilIdle()
+
+        assertTrue(importingDuring)
+        assertEquals(true, result)
+        assertFalse(viewModel.importing.value)
+        assertEquals(listOf("导入", "旧"), viewModel.recordings.value.map { it.title })
+        assertTrue(viewModel.loaded.value)
+    }
+
+    @Test
+    fun importFrom_nullOrFailureReportsFalseWithoutRefreshing() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("保留", 100L)))
+        val viewModel = RecordingsViewModel(repo)
+        viewModel.refresh()
+        advanceUntilIdle()
+        val loadsBefore = repo.loadCount
+        var result: Boolean? = null
+
+        viewModel.importFrom({ null }) { result = it }
+        advanceUntilIdle()
+        assertEquals(false, result)
+
+        viewModel.importFrom({ throw IllegalStateException("read failed") }) { result = it }
+        advanceUntilIdle()
+
+        assertEquals(false, result)
+        assertFalse(viewModel.importing.value)
+        assertEquals(loadsBefore, repo.loadCount)
+        assertEquals(listOf("保留"), viewModel.recordings.value.map { it.title })
     }
 }

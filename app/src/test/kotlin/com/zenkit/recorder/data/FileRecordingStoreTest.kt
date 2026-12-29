@@ -5,7 +5,10 @@ import com.zenkit.recorder.domain.recording.NameValidation
 import com.zenkit.recorder.domain.recording.RecordingNaming
 import com.zenkit.recorder.domain.recording.RenameResult
 import kotlinx.coroutines.test.runTest
+import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.IOException
+import java.io.InputStream
 import java.nio.file.Files
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -14,6 +17,8 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class FileRecordingStoreTest {
@@ -200,8 +205,81 @@ class FileRecordingStoreTest {
         assertContentEquals(listOf("二.m4a", "一.m4a"), probed.sortedDescending(), "probe should skip empty files")
     }
 
-    private fun assertInvalid(expected: NameError, result: RenameResult) {
-        val invalid = assertIs<RenameResult.Invalid>(result, "expected Invalid($expected) but was $result")
+    @Test
+    fun importAudio_copiesBytesWithSourceNameAndExtension() = runTest {
+        val payload = byteArrayOf(1, 2, 3, 4, 5)
+        val result = store().importAudio("会议录音.mp3", { ByteArrayInputStream(payload) }, 5_000L)
+
+        val imported = assertNotNull(result)
+        assertEquals("会议录音", imported.title)
+        assertEquals("会议录音.mp3", imported.fileName)
+        assertEquals(5L, imported.sizeBytes)
+        assertContentEquals(payload, File(dir, "会议录音.mp3").readBytes())
+        assertTrue(dir.list()!!.none { it.endsWith(FileRecordingStore.TEMP_SUFFIX) })
+        assertEquals(listOf("会议录音.mp3"), store().loadAll().map { it.fileName })
+    }
+
+    @Test
+    fun importAudio_deduplicatesTitlesAcrossExtensions() = runTest {
+        writeRecording("会议.m4a", modified = 1_000L)
+
+        val result = store().importAudio("会议.mp3", { ByteArrayInputStream(byteArrayOf(7)) }, 5_000L)
+
+        val imported = assertNotNull(result)
+        assertEquals("会议 (2)", imported.title)
+        assertEquals("会议 (2).mp3", imported.fileName)
+        assertTrue(File(dir, "会议.m4a").isFile)
+    }
+
+    @Test
+    fun importAudio_fallsBackToLocalizedImportPrefix() = runTest {
+        val ts = 1_700_000_000_000L
+        val expected = RecordingNaming.defaultTitle(ts, prefix = "Imported")
+
+        val result = FileRecordingStore(dir, importPrefix = "Imported")
+            .importAudio(null, { ByteArrayInputStream(byteArrayOf(1)) }, ts)
+
+        val imported = assertNotNull(result)
+        assertEquals(expected, imported.title)
+        assertEquals("$expected.m4a", imported.fileName)
+    }
+
+    @Test
+    fun importAudio_failuresLeaveNoFilesBehind() = runTest {
+        val store = store()
+        assertNull(store.importAudio("空.mp3", { ByteArrayInputStream(ByteArray(0)) }, 1_000L))
+        assertNull(store.importAudio("坏.mp3", { throw IOException("cannot open") }, 1_000L))
+        val halfRead = object : InputStream() {
+            private var served = 0
+            override fun read(): Int = if (served++ == 0) 1 else throw IOException("broken mid-stream")
+        }
+        assertNull(store.importAudio("半截.wav", { halfRead }, 1_000L))
+        assertTrue(dir.list()!!.isEmpty(), "no partial or target files should remain: ${dir.list()?.toList()}")
+    }
+
+    @Test
+    fun loadAll_includesImportedExtensionsAndSkipsForeignFiles() = runTest {
+        writeRecording("语音.mp3", modified = 2_000L)
+        writeRecording("无损.flac", modified = 1_000L)
+        writeRecording("备忘.txt", modified = 3_000L)
+
+        assertEquals(listOf("语音", "无损"), store().loadAll().map { it.title })
+    }
+
+    @Test
+    fun rename_preservesImportedExtension() = runTest {
+        writeRecording("播客.mp3", modified = 1_000L)
+
+        val result = store().rename("播客.mp3", "新播客")
+
+        val success = assertIs<RenameResult.Success>(result)
+        assertEquals("新播客", success.recording.title)
+        assertEquals("新播客.mp3", success.recording.fileName)
+        assertTrue(File(dir, "新播客.mp3").isFile)
+        assertFalse(File(dir, "新播客.m4a").exists())
+    }
+
+    private fun assertInvalid(expected: NameError, result: RenameResult) {        val invalid = assertIs<RenameResult.Invalid>(result, "expected Invalid($expected) but was $result")
         val validation = NameValidation.Invalid(expected)
         assertEquals(validation, NameValidation.Invalid(invalid.error))
     }

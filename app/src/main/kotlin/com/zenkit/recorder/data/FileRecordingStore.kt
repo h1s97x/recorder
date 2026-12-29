@@ -9,14 +9,16 @@ import com.zenkit.recorder.domain.recording.RecordingQuery
 import com.zenkit.recorder.domain.recording.RecordingRepository
 import com.zenkit.recorder.domain.recording.RenameResult
 import java.io.File
+import java.io.InputStream
 
 /**
  * File-backed [RecordingRepository]. Pure JVM (no Android APIs) so it can be unit tested directly.
- * Recordings live as `*.m4a` files directly inside [dir]; the title is derived from the file name.
+ * Recordings live as audio files directly inside [dir]; the title is derived from the file name.
  */
 class FileRecordingStore(
     private val dir: File,
     private val titlePrefix: String = RecordingNaming.DEFAULT_PREFIX,
+    private val importPrefix: String = RecordingNaming.DEFAULT_IMPORT_PREFIX,
     private val durationProbe: (File) -> Long = { 0L },
 ) : RecordingRepository {
 
@@ -52,7 +54,8 @@ class FileRecordingStore(
             is NameValidation.Valid -> {
                 val title = validation.title
                 if (title == currentTitle) return RenameResult.Success(toRecording(source))
-                val target = File(dir, RecordingNaming.fileNameFor(title))
+                val extension = RecordingNaming.extensionFor(source.name)
+                val target = File(dir, RecordingNaming.fileNameFor(title, extension))
                 if (target.exists()) return RenameResult.Invalid(NameError.DUPLICATE)
                 if (source.renameTo(target)) RenameResult.Success(toRecording(target)) else RenameResult.Failed
             }
@@ -65,8 +68,43 @@ class FileRecordingStore(
         return file.delete()
     }
 
+    override suspend fun importAudio(
+        displayName: String?,
+        open: () -> InputStream,
+        timestampMillis: Long,
+    ): Recording? {
+        dir.mkdirs()
+        val extension = RecordingNaming.extensionFor(displayName)
+        val title = RecordingNaming.importTitle(
+            displayName = displayName,
+            timestampMillis = timestampMillis,
+            prefix = importPrefix,
+            existingTitles = existingTitles(),
+        )
+        val target = File(dir, RecordingNaming.fileNameFor(title, extension))
+        if (target.exists()) return null
+        val temp = File(dir, "${target.name}$TEMP_SUFFIX")
+        return try {
+            open().use { input ->
+                temp.outputStream().use { output -> input.copyTo(output) }
+            }
+            if (temp.length() <= 0L) {
+                temp.delete()
+                null
+            } else if (target.exists() || !temp.renameTo(target)) {
+                temp.delete()
+                null
+            } else {
+                toRecording(target)
+            }
+        } catch (_: Throwable) {
+            temp.delete()
+            null
+        }
+    }
+
     private fun recordingFiles(): List<File>? =
-        dir.listFiles { file -> file.isFile && file.name.endsWith(RecordingNaming.EXTENSION) }
+        dir.listFiles { file -> file.isFile && RecordingNaming.isAudioFile(file.name) }
             ?.toList()
 
     private fun existingTitles(): Set<String> =

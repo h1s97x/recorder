@@ -60,7 +60,7 @@ fun subtleCardBorder(alpha: Float = 0.75f): BorderStroke =
     BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = alpha))
 
 enum class RecorderIcon {
-    MIC, FILES, PLAY, PAUSE, STOP, REPLAY, SEARCH, CLOSE, MORE, BACK, EDIT, DELETE, SHARE, CHECK, LOCK, INFO,
+    MIC, FILES, PLAY, PAUSE, STOP, REPLAY, SEARCH, CLOSE, MORE, BACK, EDIT, DELETE, SHARE, CHECK, LOCK, INFO, IMPORT,
 }
 
 /** Hand-drawn icons on a 24dp grid so the app does not need the extended icon pack. */
@@ -223,6 +223,12 @@ fun RecorderIconImage(
                 drawCircle(tint, radius = 8.4f * unit, center = p(12f, 12f), style = stroke)
                 line(12f, 11f, 12f, 16.4f)
                 drawCircle(tint, 1.15f * unit, p(12f, 7.7f))
+            }
+
+            RecorderIcon.IMPORT -> {
+                line(12f, 3.8f, 12f, 14.6f)
+                polyline(8.1f, 10.8f, 12f, 14.8f, 15.9f, 10.8f)
+                polyline(4.6f, 15.8f, 4.6f, 19.6f, 19.4f, 19.6f, 19.4f, 15.8f)
             }
         }
     }

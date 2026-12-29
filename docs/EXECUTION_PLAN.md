@@ -87,6 +87,14 @@
 - [x] F-Droid / fastlane 商店元数据：`fastlane/metadata/android` 下 zh-CN / en-US 标题、短描述、完整描述与版本变更日志
 - [x] `:app:testDebugUnitTest`（101 项通过）与 `:app:assembleDebug` 通过
 
+## P5.8 — 体验补全（[Unreleased]，纯代码功能缺口）
+
+- [x] 倍速记忆：`PlaybackSpeedStore` + `SharedPrefsPlaybackSpeedStore`，`PlayerViewModel` 打开录音时读取、切换倍速时保存；`PlaybackSpeed.fromName` 按枚举名反序列化，未知值回退 1.0×
+- [x] 导入外部音频：`AudioImporter` / `AndroidAudioImporter`（SAF `OpenDocument` + `OpenableColumns.DISPLAY_NAME`）→ `RecordingRepository.importAudio`；`FileRecordingStore` 支持多音频扩展名、`.part` 临时文件复制与失败清理、多格式重命名保留扩展名；`RecordingNaming.importTitle` 保留合法源文件名、超长截断、非法 / 缺失回退本地化「导入_时间戳」并去重；`RecordingSharer.mimeTypeFor` 按扩展名给出 MIME；文件页标题栏导入按钮 + 导入中进度指示 + 结果 Snackbar；zh/en 新增 4 条文案
+- [ ] 另存到公共目录 / 批量导出
+- [ ] 桌面小组件
+- [ ] 版本与变更日志自动化
+
 ## P5 — Release
 
 - [x] JVM 单元测试全部通过（93 项：领域层 56、`FileRecordingStore` 13、`RecordingsViewModel` 6、`PlayerViewModel` 18）

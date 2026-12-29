@@ -1,5 +1,7 @@
 package com.zenkit.recorder.files
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -103,8 +105,17 @@ fun RecordingsScreen(
     val query by viewModel.query.collectAsState()
     val total by viewModel.totalCount.collectAsState()
     val loaded by viewModel.loaded.collectAsState()
+    val importing by viewModel.importing.collectAsState()
     var renameTarget by remember { mutableStateOf<Recording?>(null) }
     var deleteTarget by remember { mutableStateOf<Recording?>(null) }
+
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            viewModel.importAudio(uri) { ok ->
+                onMessage(if (ok) R.string.import_success else R.string.import_failed)
+            }
+        }
+    }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(Unit) { viewModel.refresh() }
@@ -136,6 +147,28 @@ fun RecordingsScreen(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (importing) {
+                Box(
+                    modifier = Modifier.size(48.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        strokeWidth = 2.dp,
+                    )
+                }
+            } else {
+                RecorderIconButton(
+                    icon = RecorderIcon.IMPORT,
+                    contentDescription = stringResource(R.string.files_action_import),
+                    onClick = { importLauncher.launch(arrayOf("audio/*")) },
+                    size = 40.dp,
+                    iconSize = 20.dp,
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                )
+            }
             AnimatedVisibility(
                 visible = total > 0,
                 enter = fadeIn(tween(220)) + scaleIn(

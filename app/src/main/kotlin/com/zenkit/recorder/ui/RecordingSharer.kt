@@ -11,6 +11,19 @@ import java.io.File
 object RecordingSharer {
     const val MIME_TYPE = "audio/mp4"
 
+    /** MIME type matching the recording's file extension so imported formats share with the right type. */
+    fun mimeTypeFor(fileName: String): String = when {
+        fileName.endsWith(".mp3", ignoreCase = true) -> "audio/mpeg"
+        fileName.endsWith(".wav", ignoreCase = true) -> "audio/x-wav"
+        fileName.endsWith(".ogg", ignoreCase = true) -> "audio/ogg"
+        fileName.endsWith(".flac", ignoreCase = true) -> "audio/flac"
+        fileName.endsWith(".aac", ignoreCase = true) -> "audio/aac"
+        fileName.endsWith(".amr", ignoreCase = true) -> "audio/amr"
+        fileName.endsWith(".opus", ignoreCase = true) -> "audio/opus"
+        fileName.endsWith(".3gp", ignoreCase = true) -> "audio/3gpp"
+        else -> MIME_TYPE
+    }
+
     fun share(context: Context, recording: Recording): Boolean = try {
         val file = File(recording.filePath)
         if (!file.isFile) {
@@ -18,7 +31,7 @@ object RecordingSharer {
         } else {
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
             val send = Intent(Intent.ACTION_SEND).apply {
-                type = MIME_TYPE
+                type = mimeTypeFor(recording.fileName)
                 putExtra(Intent.EXTRA_STREAM, uri)
                 putExtra(Intent.EXTRA_SUBJECT, recording.title)
                 clipData = android.content.ClipData.newRawUri(recording.title, uri)

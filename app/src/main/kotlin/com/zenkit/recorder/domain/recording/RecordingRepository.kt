@@ -1,5 +1,7 @@
 package com.zenkit.recorder.domain.recording
 
+import java.io.InputStream
+
 /**
  * A reserved target for a new recording. The recorder writes to [tempFilePath] first and only
  * promotes it to [filePath] once stop() succeeded, so partial files never show up in the library.
@@ -29,4 +31,11 @@ interface RecordingRepository {
     suspend fun rename(fileName: String, newTitle: String): RenameResult
 
     suspend fun delete(fileName: String): Boolean
+
+    /**
+     * Copies an external audio stream into the library as a new recording.
+     * [open] is called once to obtain the source stream; [displayName] is used to derive the title.
+     * Returns null when the copy failed or produced an empty file.
+     */
+    suspend fun importAudio(displayName: String?, open: () -> InputStream, timestampMillis: Long): Recording?
 }

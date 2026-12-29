@@ -38,6 +38,63 @@ class RecordingNamingTest {
     @Test
     fun fileNameFor_appendsExtension() {
         assertEquals("测试.m4a", RecordingNaming.fileNameFor("测试"))
+        assertEquals("播客.mp3", RecordingNaming.fileNameFor("播客", ".mp3"))
+    }
+
+    @Test
+    fun titleFor_stripsKnownAudioExtensionsCaseInsensitively() {
+        assertEquals("语音备忘", RecordingNaming.titleFor("语音备忘.mp3"))
+        assertEquals("无损", RecordingNaming.titleFor("无损.FLAC"))
+        assertEquals("波形", RecordingNaming.titleFor("波形.wav"))
+        assertEquals("未知.xyz", RecordingNaming.titleFor("未知.xyz"), "unknown extensions are not stripped")
+    }
+
+    @Test
+    fun isAudioFile_acceptsKnownExtensionsOnly() {
+        for (name in listOf("a.m4a", "b.MP3", "c.wav", "d.ogg", "e.flac", "f.aac", "g.amr", "h.opus", "i.3gp")) {
+            assertEquals(true, RecordingNaming.isAudioFile(name), "expected audio: $name")
+        }
+        assertEquals(false, RecordingNaming.isAudioFile("note.txt"))
+        assertEquals(false, RecordingNaming.isAudioFile("track.m4a.part"))
+        assertEquals(false, RecordingNaming.isAudioFile("mp3"))
+    }
+
+    @Test
+    fun extensionFor_resolvesKnownAndFallsBackToM4a() {
+        assertEquals(".mp3", RecordingNaming.extensionFor("song.MP3"))
+        assertEquals(".flac", RecordingNaming.extensionFor("无损.flac"))
+        assertEquals(".m4a", RecordingNaming.extensionFor("memo"))
+        assertEquals(".m4a", RecordingNaming.extensionFor("clip.xyz"))
+        assertEquals(".m4a", RecordingNaming.extensionFor(null))
+    }
+
+    @Test
+    fun importTitle_keepsValidSourceNameAndDeduplicates() {
+        val ts = Instant.parse("2026-12-28T08:30:05Z").toEpochMilli()
+        assertEquals("会议录音", RecordingNaming.importTitle("会议录音.mp3", ts, shanghai))
+        assertEquals("会议录音 (2)", RecordingNaming.importTitle("会议录音.mp3", ts, shanghai, existingTitles = setOf("会议录音")))
+        assertEquals("memo", RecordingNaming.importTitle("memo", ts, shanghai), "extension-less names keep the whole name")
+        assertEquals("memo", RecordingNaming.importTitle("folder/memo.wav", ts, shanghai), "path prefixes are dropped")
+    }
+
+    @Test
+    fun importTitle_truncatesLongNames() {
+        val ts = Instant.parse("2026-12-28T08:30:05Z").toEpochMilli()
+        val longName = "长".repeat(70) + ".mp3"
+        val title = RecordingNaming.importTitle(longName, ts, shanghai)
+        assertEquals(RecordingNaming.MAX_TITLE_LENGTH, title.length)
+        assertIs<NameValidation.Valid>(RecordingNaming.validate(title))
+    }
+
+    @Test
+    fun importTitle_fallsBackToLocalizedPrefixWhenNameUnusable() {
+        val ts = Instant.parse("2026-12-28T08:30:05Z").toEpochMilli()
+        val fallback = "Imported_20261228_163005"
+        assertEquals(fallback, RecordingNaming.importTitle(null, ts, shanghai, prefix = "Imported"))
+        assertEquals(fallback, RecordingNaming.importTitle("   ", ts, shanghai, prefix = "Imported"))
+        assertEquals(fallback, RecordingNaming.importTitle(".mp3", ts, shanghai, prefix = "Imported"))
+        assertEquals(fallback, RecordingNaming.importTitle("a:b.mp3", ts, shanghai, prefix = "Imported"))
+        assertEquals("$fallback (2)", RecordingNaming.importTitle("a:b.mp3", ts, shanghai, prefix = "Imported", existingTitles = setOf(fallback)))
     }
 
     @Test
