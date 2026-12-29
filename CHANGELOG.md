@@ -6,6 +6,13 @@ The format is based on Keep a Changelog.
 
 ## [Unreleased]
 
+## [0.0.1] - 2026-12-29
+
+### 变更
+
+- 套件统一发布：版本号统一为 `0.0.1`（`VERSION_NAME=0.0.1`，`VERSION_CODE=1`），与 ZenKit 其余 App 对齐。
+- 包名 / `applicationId` 未改动，功能与代码逻辑无变更。
+
 ## 0.2.1 — 无障碍、边界状态与收尾打磨
 
 不新增功能；补齐交互边界、无障碍语义与布局健壮性，并新增 `TODO.md` 汇总完成情况与未验清单。
