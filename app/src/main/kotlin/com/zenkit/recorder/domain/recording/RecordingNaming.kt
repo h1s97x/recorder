@@ -21,10 +21,14 @@ object RecordingNaming {
     private val ILLEGAL_CHARS = setOf('/', '\\', ':', '*', '?', '"', '<', '>', '|')
     private val STAMP_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", Locale.ROOT)
 
-    /** Default title such as `录音_20261228_163000`. */
-    fun defaultTitle(timestampMillis: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+    /** Default title such as `录音_20261228_163000`; [prefix] lets callers localize the leading word. */
+    fun defaultTitle(
+        timestampMillis: Long,
+        zone: ZoneId = ZoneId.systemDefault(),
+        prefix: String = DEFAULT_PREFIX,
+    ): String {
         val stamp = STAMP_FORMAT.format(Instant.ofEpochMilli(timestampMillis).atZone(zone))
-        return "${DEFAULT_PREFIX}_$stamp"
+        return "${prefix}_$stamp"
     }
 
     fun titleFor(fileName: String): String =

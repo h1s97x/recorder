@@ -5,11 +5,13 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** Chinese formatting helpers for durations, file sizes and recording dates. */
+/** Formatting helpers for durations, file sizes and recording dates (Chinese and English). */
 object RecordingFormatter {
     private val TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
-    private val MONTH_DAY_TIME = DateTimeFormatter.ofPattern("M月d日 HH:mm", Locale.CHINA)
-    private val FULL_DATE_TIME = DateTimeFormatter.ofPattern("yyyy年M月d日 HH:mm", Locale.CHINA)
+    private val MONTH_DAY_TIME_ZH = DateTimeFormatter.ofPattern("M月d日 HH:mm", Locale.CHINA)
+    private val FULL_DATE_TIME_ZH = DateTimeFormatter.ofPattern("yyyy年M月d日 HH:mm", Locale.CHINA)
+    private val MONTH_DAY_TIME_EN = DateTimeFormatter.ofPattern("MMM d HH:mm", Locale.ENGLISH)
+    private val FULL_DATE_TIME_EN = DateTimeFormatter.ofPattern("MMM d, yyyy HH:mm", Locale.ENGLISH)
 
     /** `mm:ss`, or `h:mm:ss` once the duration reaches one hour. Whole seconds, floored. */
     fun formatDuration(millis: Long): String {
@@ -35,18 +37,30 @@ object RecordingFormatter {
         return oneDecimal(mb / 1024.0) + " GB"
     }
 
-    /** `今天 16:30` / `昨天 16:30` / `12月27日 16:30` / `2025年12月27日 16:30`. */
-    fun formatDate(timestampMillis: Long, nowMillis: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+    /**
+     * Chinese (`今天 16:30` / `昨天 16:30` / `12月27日 16:30` / `2025年12月27日 16:30`) for `zh`
+     * locales, English (`Today 16:30` / `Yesterday 16:30` / `Dec 27 16:30` / `Dec 27, 2025 16:30`)
+     * otherwise.
+     */
+    fun formatDate(
+        timestampMillis: Long,
+        nowMillis: Long,
+        zone: ZoneId = ZoneId.systemDefault(),
+        locale: Locale = Locale.CHINA,
+    ): String {
         val dateTime = Instant.ofEpochMilli(timestampMillis).atZone(zone)
         val today = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
         val time = TIME_FORMAT.format(dateTime)
+        val chinese = locale.language == "zh"
+        val sameYear = dateTime.year == today.year
         return when (dateTime.toLocalDate()) {
-            today -> "今天 $time"
-            today.minusDays(1) -> "昨天 $time"
-            else -> if (dateTime.year == today.year) {
-                MONTH_DAY_TIME.format(dateTime)
-            } else {
-                FULL_DATE_TIME.format(dateTime)
+            today -> if (chinese) "今天 $time" else "Today $time"
+            today.minusDays(1) -> if (chinese) "昨天 $time" else "Yesterday $time"
+            else -> when {
+                chinese && sameYear -> MONTH_DAY_TIME_ZH.format(dateTime)
+                chinese -> FULL_DATE_TIME_ZH.format(dateTime)
+                sameYear -> MONTH_DAY_TIME_EN.format(dateTime)
+                else -> FULL_DATE_TIME_EN.format(dateTime)
             }
         }
     }

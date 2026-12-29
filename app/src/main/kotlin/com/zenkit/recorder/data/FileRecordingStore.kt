@@ -16,6 +16,7 @@ import java.io.File
  */
 class FileRecordingStore(
     private val dir: File,
+    private val titlePrefix: String = RecordingNaming.DEFAULT_PREFIX,
     private val durationProbe: (File) -> Long = { 0L },
 ) : RecordingRepository {
 
@@ -29,7 +30,7 @@ class FileRecordingStore(
 
     override fun createDraft(timestampMillis: Long): RecordingDraft {
         dir.mkdirs()
-        val base = RecordingNaming.defaultTitle(timestampMillis)
+        val base = RecordingNaming.defaultTitle(timestampMillis, prefix = titlePrefix)
         val title = RecordingNaming.uniqueTitle(base, existingTitles())
         val fileName = RecordingNaming.fileNameFor(title)
         val target = File(dir, fileName)

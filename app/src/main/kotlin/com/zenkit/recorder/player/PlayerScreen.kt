@@ -53,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -92,6 +93,7 @@ fun PlayerScreen(
     val state by viewModel.state.collectAsState()
     val recording = state.recording ?: return
     val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
     val scheme = MaterialTheme.colorScheme
     val haptics = rememberRecorderHaptics()
     var dragProgress by remember(recording.fileName) { mutableStateOf<Float?>(null) }
@@ -164,7 +166,11 @@ fun PlayerScreen(
                         R.string.player_meta_line,
                         RecordingFormatter.formatDuration(duration),
                         RecordingFormatter.formatSize(recording.sizeBytes),
-                        RecordingFormatter.formatDate(recording.createdAtMillis, System.currentTimeMillis()),
+                        RecordingFormatter.formatDate(
+                            recording.createdAtMillis,
+                            System.currentTimeMillis(),
+                            locale = locale,
+                        ),
                     ),
                     modifier = Modifier.fillMaxWidth(),
                     style = MaterialTheme.typography.bodySmall,

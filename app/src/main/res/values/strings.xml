@@ -24,6 +24,7 @@
     <string name="recorder_privacy_note">纯本地运行，不联网、不上传任何内容</string>
     <string name="recorder_local_tag">纯本地</string>
     <string name="recorder_timer_a11y">已录制 %1$s</string>
+    <string name="recording_default_name_prefix">录音</string>
 
     <!-- 权限引导 -->
     <string name="permission_title">需要麦克风权限</string>

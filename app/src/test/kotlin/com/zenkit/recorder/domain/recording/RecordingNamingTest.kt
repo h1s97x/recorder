@@ -23,6 +23,12 @@ class RecordingNamingTest {
     }
 
     @Test
+    fun defaultTitle_customPrefixIsUsed() {
+        val instant = Instant.parse("2026-12-28T08:30:05Z")
+        assertEquals("Recording_20261228_163005", RecordingNaming.defaultTitle(instant.toEpochMilli(), shanghai, prefix = "Recording"))
+    }
+
+    @Test
     fun titleFor_stripsSingleTrailingExtension() {
         assertEquals("录音_20261228_163005", RecordingNaming.titleFor("录音_20261228_163005.m4a"))
         assertEquals("plain", RecordingNaming.titleFor("plain"))

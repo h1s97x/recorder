@@ -36,7 +36,7 @@ class FileRecordingStoreTest {
             setLastModified(modified)
         }
 
-    private fun store(probe: (File) -> Long = { 2_500L }) = FileRecordingStore(dir, probe)
+    private fun store(probe: (File) -> Long = { 2_500L }) = FileRecordingStore(dir, durationProbe = probe)
 
     @Test
     fun loadAll_missingDirectory_returnsEmpty() = runTest {
@@ -107,6 +107,17 @@ class FileRecordingStoreTest {
         val draft = store().createDraft(timestamp)
         assertEquals("$base (3)", draft.title)
         assertEquals("$base (3).m4a", draft.fileName)
+    }
+
+    @Test
+    fun createDraft_usesCustomTitlePrefix() = runTest {
+        val timestamp = 1_700_000_000_000L
+        val expected = RecordingNaming.defaultTitle(timestamp, prefix = "Recording")
+        val draft = FileRecordingStore(dir, titlePrefix = "Recording", durationProbe = { 0L }).createDraft(timestamp)
+
+        assertEquals(expected, draft.title)
+        assertEquals("$expected.m4a", draft.fileName)
+        assertTrue(File(draft.filePath).parentFile?.isDirectory == true)
     }
 
     @Test

@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Recorder</string>
+    <string name="action_back">Back</string>
+
+    <!-- Bottom navigation -->
+    <string name="tab_recorder">Record</string>
+    <string name="tab_files">Files</string>
+
+    <!-- Recorder screen -->
+    <string name="recorder_title">Recorder</string>
+    <string name="recorder_status_idle">Ready</string>
+    <string name="recorder_status_recording">Recording</string>
+    <string name="recorder_status_paused">Paused</string>
+    <string name="recorder_hint_idle">Tap the button below to start recording. Recording keeps going with the screen off or in the background.</string>
+    <string name="recorder_hint_recording">Recording in progress. It continues in the background or with the screen off.</string>
+    <string name="recorder_hint_paused">Recording paused. Tap “Resume” to continue.</string>
+    <string name="recorder_start">Start recording</string>
+    <string name="recorder_pause">Pause</string>
+    <string name="recorder_resume">Resume</string>
+    <string name="recorder_stop">Stop and save</string>
+    <string name="recorder_format_tag">M4A · AAC</string>
+    <string name="recorder_format_note">M4A (AAC) · Stored in the app’s private folder · Deleted when the app is uninstalled</string>
+    <string name="recorder_privacy_note">Runs fully offline. Nothing is uploaded.</string>
+    <string name="recorder_local_tag">Offline</string>
+    <string name="recorder_timer_a11y">Recorded %1$s</string>
+    <string name="recording_default_name_prefix">Recording</string>
+
+    <!-- Permission prompt -->
+    <string name="permission_title">Microphone permission needed</string>
+    <string name="permission_message">Recorder needs microphone access to record audio. All recordings stay on this device and are never uploaded.</string>
+    <string name="permission_grant">Allow microphone access</string>
+    <string name="permission_settings">Open system settings</string>
+    <string name="permission_denied_hint">Microphone access was denied. Enable Microphone in system settings and try again.</string>
+
+    <!-- Recording messages -->
+    <string name="saved_message">Saved: %1$s</string>
+    <string name="error_start_failed">Can’t start recording. Check whether the microphone is in use by another app.</string>
+    <string name="error_stop_failed">Couldn’t save the recording. Please try again.</string>
+    <string name="error_too_short">Recording was too short and wasn’t saved.</string>
+
+    <!-- Files -->
+    <string name="files_title">Recordings</string>
+    <string name="files_count">%1$d recordings</string>
+    <string name="files_count_search">%1$d matches</string>
+    <string name="files_open_player">Open player</string>
+    <string name="files_search_hint">Search recordings</string>
+    <string name="files_search_clear">Clear search</string>
+    <string name="files_empty_title">No recordings yet</string>
+    <string name="files_empty_subtitle">Your recordings will appear here.\nTap “Record” at the bottom to make your first recording.</string>
+    <string name="files_search_empty_title">No matching recordings</string>
+    <string name="files_search_empty_subtitle">Try a different keyword</string>
+    <string name="files_meta_line">Duration %1$s · %2$s</string>
+    <string name="files_action_rename">Rename</string>
+    <string name="files_action_share">Share</string>
+    <string name="files_action_delete">Delete</string>
+    <string name="files_action_more">More options</string>
+    <string name="files_rename_title">Rename recording</string>
+    <string name="files_rename_label">Recording name</string>
+    <string name="files_rename_hint">Enter a new name</string>
+    <string name="files_rename_confirm">Save</string>
+    <string name="files_rename_cancel">Cancel</string>
+    <string name="files_delete_title">Delete recording</string>
+    <string name="files_delete_message">Delete “%1$s”? This can’t be undone.</string>
+    <string name="files_delete_confirm">Delete</string>
+    <string name="files_delete_cancel">Cancel</string>
+    <string name="rename_error_blank">Name can’t be empty</string>
+    <string name="rename_error_too_long">Name is too long (60 characters max)</string>
+    <string name="rename_error_illegal">Name can’t contain / \\ : * ? &quot; &lt; &gt; | or similar characters</string>
+    <string name="rename_error_duplicate">A recording with this name already exists</string>
+    <string name="rename_failed">Rename failed</string>
+    <string name="share_title">Share recording</string>
+    <string name="share_failed">No app available to share with</string>
+    <string name="delete_failed">Delete failed</string>
+
+    <!-- Player -->
+    <string name="player_title">Play</string>
+    <string name="player_meta_line">%1$s · %2$s · %3$s</string>
+    <string name="player_speed">Speed %1$s</string>
+    <string name="player_rename">Rename</string>
+    <string name="player_share">Share</string>
+    <string name="player_delete">Delete</string>
+    <string name="player_load_failed">Can’t play this recording</string>
+    <string name="player_action_play">Play</string>
+    <string name="player_action_pause">Pause</string>
+    <string name="player_action_replay">Replay</string>
+    <string name="player_speed_action">Change speed</string>
+
+    <!-- Notification -->
+    <string name="recording_channel_name">Recording status</string>
+    <string name="recording_channel_description">Ongoing notification while recording</string>
+    <string name="notification_recording">Recording</string>
+    <string name="notification_paused">Recording paused</string>
+    <string name="notification_text">Recorded %1$s · Tap to return to Recorder</string>
+    <string name="notification_action_pause">Pause</string>
+    <string name="notification_action_resume">Resume</string>
+    <string name="notification_action_stop">Stop and save</string>
+</resources>

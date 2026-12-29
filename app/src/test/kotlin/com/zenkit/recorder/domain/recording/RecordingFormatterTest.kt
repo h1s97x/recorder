@@ -1,6 +1,7 @@
 package com.zenkit.recorder.domain.recording
 
 import java.time.ZoneId
+import java.util.Locale
 import java.time.ZonedDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -81,5 +82,26 @@ class RecordingFormatterTest {
     fun formatDate_futureTimestampStillFormatsAsMonthDay() {
         val now = millis(2026, 12, 28, 16, 30)
         assertEquals("12月29日 08:00", RecordingFormatter.formatDate(millis(2026, 12, 29, 8, 0), now, zone))
+    }
+
+    @Test
+    fun formatDate_englishTodayAndYesterday() {
+        val now = millis(2026, 12, 28, 16, 30)
+        assertEquals("Today 09:05", RecordingFormatter.formatDate(millis(2026, 12, 28, 9, 5), now, zone, Locale.US))
+        assertEquals("Yesterday 23:59", RecordingFormatter.formatDate(millis(2026, 12, 27, 23, 59), now, zone, Locale.ENGLISH))
+    }
+
+    @Test
+    fun formatDate_englishSameYearAndPreviousYear() {
+        val now = millis(2026, 12, 28, 16, 30)
+        assertEquals("Mar 5 08:07", RecordingFormatter.formatDate(millis(2026, 3, 5, 8, 7), now, zone, Locale.US))
+        assertEquals("Dec 31, 2025 12:00", RecordingFormatter.formatDate(millis(2025, 12, 31, 12, 0), now, zone, Locale.UK))
+        assertEquals("Dec 29 08:00", RecordingFormatter.formatDate(millis(2026, 12, 29, 8, 0), now, zone, Locale.US))
+    }
+
+    @Test
+    fun formatDate_zhLocaleKeepsChineseStyle() {
+        val now = millis(2026, 12, 28, 16, 30)
+        assertEquals("今天 09:05", RecordingFormatter.formatDate(millis(2026, 12, 28, 9, 5), now, zone, Locale.SIMPLIFIED_CHINESE))
     }
 }

@@ -60,6 +60,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -421,7 +422,11 @@ private fun RecordingCard(
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = RecordingFormatter.formatDate(recording.createdAtMillis, System.currentTimeMillis()),
+                    text = RecordingFormatter.formatDate(
+                        recording.createdAtMillis,
+                        System.currentTimeMillis(),
+                        locale = LocalConfiguration.current.locales[0],
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = mutedContentColor(),
                 )
