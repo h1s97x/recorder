@@ -104,4 +104,9 @@
     <string name="notification_action_pause">暂停</string>
     <string name="notification_action_resume">继续</string>
     <string name="notification_action_stop">结束并保存</string>
+
+    <!-- 桌面小组件 -->
+    <string name="widget_label">快速录音</string>
+    <string name="widget_description">桌面快捷入口，点击直接打开录音页开始录音</string>
+    <string name="widget_action">打开录音机</string>
 </resources>

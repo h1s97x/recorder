@@ -92,7 +92,7 @@
 - [x] 倍速记忆：`PlaybackSpeedStore` + `SharedPrefsPlaybackSpeedStore`，`PlayerViewModel` 打开录音时读取、切换倍速时保存；`PlaybackSpeed.fromName` 按枚举名反序列化，未知值回退 1.0×
 - [x] 导入外部音频：`AudioImporter` / `AndroidAudioImporter`（SAF `OpenDocument` + `OpenableColumns.DISPLAY_NAME`）→ `RecordingRepository.importAudio`；`FileRecordingStore` 支持多音频扩展名、`.part` 临时文件复制与失败清理、多格式重命名保留扩展名；`RecordingNaming.importTitle` 保留合法源文件名、超长截断、非法 / 缺失回退本地化「导入_时间戳」并去重；`RecordingSharer.mimeTypeFor` 按扩展名给出 MIME；文件页标题栏导入按钮 + 导入中进度指示 + 结果 Snackbar；zh/en 新增 4 条文案
 - [x] 另存到公共目录 / 批量导出：`RecordingExporter` / `AndroidRecordingExporter`（SAF `CreateDocument` + `OpenDocumentTree` + `DocumentsContract.createDocument`，IO 线程按原文件名与对应 MIME 写入），文件页卡片菜单「另存到…」+ 列表底部「全部导出到文件夹」；zh/en 新增 5 条文案
-- [ ] 桌面小组件
+- [x] 桌面小组件：`RecorderWidgetProvider`（`AppWidgetProvider`）+ `res/layout/recorder_widget.xml` + `res/drawable/widget_background.xml` + `res/xml/recorder_widget_info.xml`，2×1 圆角卡片「快速录音」，点击带 `open_recorder` 标记打开 `MainActivity` 并切回录音页；浅色 / 深色独立颜色资源；zh/en 新增 3 条文案
 - [x] 版本与变更日志自动化：`verifyReleaseMetadata` 挂在 `preBuild`，校验 zh/en 文案键与占位符一致、fastlane zh-CN / en-US 元数据齐全非空、`CHANGELOG.md` 含 `[Unreleased]` 与当前版本小节
 
 ## P5 — Release
