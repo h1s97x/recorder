@@ -53,6 +53,7 @@ ZenKit 录音机（`com.zenkit.recorder`）的完成情况、已知限制与验�
 - [x] 倍速记忆：播放页记住上次选择的倍速（`SharedPrefsPlaybackSpeedStore`），下次打开任意录音沿用该倍速
 - [x] 导入外部音频：文件页右上角导入按钮 → 系统文件选择器（SAF，`OpenDocument`，`audio/*`），`AndroidAudioImporter` 读取显示名并复制到应用专属目录；支持 `.m4a/.mp3/.wav/.ogg/.flac/.aac/.amr/.opus/.3gp` 多扩展名入库、重命名保留原扩展名、分享使用对应 MIME；名称非法或缺失时回退为本地化的「导入_时间戳」；无需存储权限
 - [x] 另存与批量导出：录音卡片菜单「另存到…」（SAF `CreateDocument`）把单条录音副本保存到用户选择的位置；列表底部「全部导出到文件夹」（SAF `OpenDocumentTree` + `DocumentsContract.createDocument`）一次导出全部录音并提示导出条数；`AndroidRecordingExporter` 在 IO 线程按原文件名与对应 MIME 写入，无需存储权限
+- [x] 版本与变更日志自动化：`app/build.gradle.kts` 新增 `verifyReleaseMetadata` 任务并挂在 `preBuild` 上，每次构建前校验 zh/en `strings.xml` 键双向一致、格式占位符一致（`%s/%d/%f` 与位置参数），fastlane zh-CN / en-US 的标题、短描述、完整描述与 `changelogs/<VERSION_CODE>.txt` 存在且非空，`CHANGELOG.md` 含 `[Unreleased]` 与当前 `VERSION_NAME` 小节；不通过时失败并列出全部问题
 
 ## 已知限制与降级项
 
@@ -71,6 +72,7 @@ ZenKit 录音机（`com.zenkit.recorder`）的完成情况、已知限制与验�
 - [ ] 小屏（720p 及以下）布局复查（需设备或模拟器）
 - [x] zh/en i18n
 - [x] 应用商店 / F-Droid 元数据
+- [x] 版本与变更日志自动化（构建前 `verifyReleaseMetadata` 校验文案、fastlane 元数据与 CHANGELOG）
 - [ ] 推送到 CNB（等用户确认）
 - [ ] 本轮 [Unreleased] 改动的上机实测：播放 / 录音音频焦点与耳机拔出、英文界面及按应用语言切换（需设备或模拟器）
 
@@ -97,6 +99,7 @@ ZenKit 录音机（`com.zenkit.recorder`）的完成情况、已知限制与验�
 - [x] 2026-12-29（[Unreleased] 音频焦点 / 多语言 / 商店元数据）：`:app:testDebugUnitTest` 101 项通过（新增播放焦点 3 项、英文日期格式 3 项、默认命名前缀 2 项），`:app:assembleDebug` 成功（`versionName 0.0.1` / `versionCode 1`，debug APK 11,463,207 字节）；按要求本轮未启用模拟器 / AVD，运行期表现见下方未覆盖项
 - [x] 2026-12-29（[Unreleased] 倍速记忆 / 导入外部音频）：`:app:testDebugUnitTest` 118 项通过（倍速记忆新增 3 项，导入外部音频新增 14 项：多扩展名识别、`importTitle` 保留 / 去重 / 截断 / 回退、字节复制、失败清理、多格式加载、重命名保留扩展名、ViewModel 导入状态），`:app:assembleDebug` 成功（`versionName 0.0.1` / `versionCode 1`，debug APK 11,465,019 字节）；按要求未启用模拟器 / AVD，运行期表现见下方未覆盖项
 - [x] 2026-12-29（[Unreleased] 另存与批量导出）：`:app:testDebugUnitTest` 121 项通过（新增 3 项：ViewModel 导出状态 / 计数 / 异常归零，`RecordingSharer.mimeTypeFor` 9 种扩展名映射），`:app:assembleDebug` 成功（`versionName 0.0.1` / `versionCode 1`，debug APK 11,467,331 字节）；按要求未启用模拟器 / AVD，运行期表现见下方未覆盖项
+- [x] 2026-12-29（[Unreleased] 版本与变更日志自动化）：构建日志出现 `:app:verifyReleaseMetadata` 与 `Release metadata OK: 0.0.1 (1), 90 zh/en strings in sync, fastlane metadata for zh-CN/en-US present, CHANGELOG sections present`；`:app:testDebugUnitTest` 121 项通过、`:app:assembleDebug` 成功（`versionName 0.0.1` / `versionCode 1`，debug APK 11,467,331 字节）；临时移走 `fastlane/metadata/android/en-US/title.txt` 复测，构建按预期中止并列出 `missing fastlane file: fastlane/metadata/android/en-US/title.txt`，已还原；按要求未启用模拟器 / AVD
 
 ### 尚未覆盖（未能验证，不视为已完成）
 

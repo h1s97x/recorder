@@ -14,6 +14,7 @@ The format is based on Keep a Changelog.
 - **商店元数据**：新增 `fastlane/metadata/android/zh-CN` 与 `en-US` 的标题、短描述、完整描述及版本变更日志（`changelogs/1.txt`），供 F-Droid 等商店读取；同步更新 `README.md`、`TODO.md`、`docs/EXECUTION_PLAN.md` 的已知限制与完成状态。
 - **倍速记忆**：播放页记住上次选择的倍速（`SharedPrefsPlaybackSpeedStore` 持久化），下次打开任意录音自动沿用并应用到播放器，不再每次重置为 1.0×。
 - **另存与批量导出**：录音卡片菜单新增「另存到…」，通过系统保存文件界面（SAF `CreateDocument`）把单条录音副本保存到用户选择的位置；文件列表底部新增「全部导出到文件夹」，通过系统选择文件夹界面（SAF `OpenDocumentTree`）把全部录音导出到所选文件夹，完成后提示导出条数。`AndroidRecordingExporter` 在 IO 线程按原文件名与对应 MIME 写入，全部流程不需要存储权限。
+- **版本与商店元数据自动校验**：新增 Gradle 任务 `verifyReleaseMetadata` 并挂在 `preBuild` 上，每次构建前检查 `values/strings.xml` 与 `values-en/strings.xml` 的文案键双向一致且格式占位符相同，fastlane 元数据（zh-CN / en-US 的标题、短描述、完整描述与 `changelogs/<VERSION_CODE>.txt`）齐全非空，`CHANGELOG.md` 含 `[Unreleased]` 与当前 `VERSION_NAME` 小节；任一不满足时构建失败并列出全部问题。
 - **导入外部音频**：文件页标题右侧新增导入按钮，调用系统文件选择器（SAF `OpenDocument`，`audio/*`）选取外部音频；`AndroidAudioImporter` 读取显示名后由 `FileRecordingStore.importAudio` 以 `.part` 临时文件复制到应用专属目录，失败或空文件自动清理。音频库支持 `.m4a/.mp3/.wav/.ogg/.flac/.aac/.amr/.opus/.3gp` 多扩展名，重命名保留原扩展名，分享按扩展名匹配 MIME 类型；源文件名非法或缺失时回退为本地化的「导入_时间戳」（英文为 `Imported_...`）并自动去重。无需任何存储权限，列表空状态文案同步补充导入引导。
 
 ## [0.0.1] - 2026-12-29
