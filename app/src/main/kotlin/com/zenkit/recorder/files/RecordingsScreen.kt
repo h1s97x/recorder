@@ -27,6 +27,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -96,6 +97,7 @@ import com.zenkit.recorder.ui.RecorderMotion
 import com.zenkit.recorder.ui.RecordingSharer
 import com.zenkit.recorder.ui.RenameRecordingDialog
 import com.zenkit.recorder.ui.TabularNumbers
+import com.zenkit.recorder.ui.TrashDialog
 import com.zenkit.recorder.ui.ZenCard
 import com.zenkit.recorder.ui.mutedContentColor
 import com.zenkit.recorder.ui.pressScale
@@ -124,11 +126,13 @@ fun RecordingsScreen(
     val exporting by viewModel.exporting.collectAsState()
     val inlinePlayback by viewModel.inlinePlayback.collectAsState()
     val selection by viewModel.selection.collectAsState()
+    val trash by viewModel.trash.collectAsState()
     // Dialog / export targets are stored by file name so they survive rotation and process recreation.
     var renameTargetName by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteTargetName by rememberSaveable { mutableStateOf<String?>(null) }
     var exportTargetName by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteSelectionOpen by rememberSaveable { mutableStateOf(false) }
+    var trashOpen by rememberSaveable { mutableStateOf(false) }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -292,6 +296,8 @@ fun RecordingsScreen(
             onSortChange = viewModel::setSort,
             filter = filter,
             onFilterChange = viewModel::setFilter,
+            trashCount = trash.size,
+            onOpenTrash = { trashOpen = true },
         )
         Spacer(Modifier.height(12.dp))
 
@@ -414,6 +420,17 @@ fun RecordingsScreen(
             },
         )
     }
+    if (trashOpen) {
+        TrashDialog(
+            items = trash,
+            onDismiss = { trashOpen = false },
+            onRestore = { item -> viewModel.restoreFromTrash(item.fileName) },
+            onDelete = { item -> viewModel.deleteFromTrash(item.fileName) },
+            onEmptyAll = { viewModel.emptyTrash() },
+            onRestored = { item -> onMessageText(context.getString(R.string.trash_restore_success, item.title)) },
+            onEmptied = { count -> onMessageText(context.getString(R.string.trash_empty_result, count)) },
+        )
+    }
 }
 
 @Composable
@@ -474,27 +491,29 @@ private fun RecordingsToolbar(
     onSortChange: (RecordingSort) -> Unit,
     filter: LibraryFilter,
     onFilterChange: (LibraryFilter) -> Unit,
+    trashCount: Int,
+    onOpenTrash: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     var menuOpen by remember { mutableStateOf(false) }
     val sortLabel = stringResource(R.string.files_sort_action)
-    Row(
+    FlowRow(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            FilterPill(
-                label = stringResource(R.string.files_filter_all),
-                selected = filter == LibraryFilter.ALL,
-                onClick = { onFilterChange(LibraryFilter.ALL) },
-            )
-            Spacer(Modifier.width(8.dp))
-            FilterPill(
-                label = stringResource(R.string.files_filter_favorites),
-                selected = filter == LibraryFilter.FAVORITES,
-                onClick = { onFilterChange(LibraryFilter.FAVORITES) },
-            )
+        FilterPill(
+            label = stringResource(R.string.files_filter_all),
+            selected = filter == LibraryFilter.ALL,
+            onClick = { onFilterChange(LibraryFilter.ALL) },
+        )
+        FilterPill(
+            label = stringResource(R.string.files_filter_favorites),
+            selected = filter == LibraryFilter.FAVORITES,
+            onClick = { onFilterChange(LibraryFilter.FAVORITES) },
+        )
+        if (trashCount > 0) {
+            TrashEntryPill(count = trashCount, onClick = onOpenTrash)
         }
         Box {
             Surface(
@@ -574,6 +593,46 @@ private fun sortLabelRes(sort: RecordingSort): Int = when (sort) {
     RecordingSort.TITLE -> R.string.files_sort_title
     RecordingSort.DURATION -> R.string.files_sort_duration
     RecordingSort.SIZE -> R.string.files_sort_size
+}
+
+@Composable
+private fun TrashEntryPill(count: Int, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val haptics = rememberRecorderHaptics()
+    val label = stringResource(R.string.files_trash_entry_count, count)
+    Surface(
+        shape = RecorderPillShape,
+        color = scheme.surface,
+        contentColor = scheme.onSurface,
+        border = subtleCardBorder(alpha = 0.6f),
+    ) {
+        Row(
+            modifier = Modifier
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = label,
+                    onClick = {
+                        haptics.tick()
+                        onClick()
+                    },
+                )
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RecorderIconImage(
+                icon = RecorderIcon.DELETE,
+                modifier = Modifier.size(16.dp),
+                tint = scheme.error,
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = scheme.onSurface,
+                maxLines = 1,
+            )
+        }
+    }
 }
 
 @Composable

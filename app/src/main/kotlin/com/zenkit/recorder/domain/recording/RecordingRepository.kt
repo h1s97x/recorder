@@ -32,6 +32,20 @@ data class PendingRecording(
     val modifiedAtMillis: Long,
 )
 
+/**
+ * A recording that was moved to the recycle bin ("Recently deleted"). [fileName] is its name
+ * inside the bin; [deletedAtMillis] is when it was moved there and [createdAtMillis] keeps the
+ * original recording time so a restore brings it back unchanged.
+ */
+data class TrashedRecording(
+    val fileName: String,
+    val title: String,
+    val durationMs: Long,
+    val sizeBytes: Long,
+    val deletedAtMillis: Long,
+    val createdAtMillis: Long,
+)
+
 /** Storage abstraction for recordings; implemented by a file-backed store and fakes in tests. */
 interface RecordingRepository {
     /** All saved recordings, newest first. */
@@ -45,6 +59,7 @@ interface RecordingRepository {
 
     suspend fun rename(fileName: String, newTitle: String): RenameResult
 
+    /** Moves [fileName] to the recycle bin; it can be restored until purged. */
     suspend fun delete(fileName: String): Boolean
 
     /**
@@ -71,4 +86,31 @@ interface RecordingRepository {
      * The copy gets a unique title, a sliced waveform sidecar and markers re-based to its start.
      */
     suspend fun trim(fileName: String, startMs: Long, endMs: Long): TrimResult = TrimResult.Failed
+
+    /** Recordings currently in the recycle bin, most recently deleted first. */
+    suspend fun loadTrash(): List<TrashedRecording> = emptyList()
+
+    /**
+     * Moves a trashed recording back into the library, preferring its original name when free.
+     * Returns false when the entry is missing or cannot be moved.
+     */
+    suspend fun restoreFromTrash(fileName: String): Boolean = false
+
+    /** Permanently removes one entry from the recycle bin; true when it was removed. */
+    suspend fun deleteFromTrash(fileName: String): Boolean = false
+
+    /** Permanently removes every entry in the recycle bin; returns how many were removed. */
+    suspend fun emptyTrash(): Int = 0
+
+    /**
+     * Permanently removes entries that were deleted more than [retentionMillis] before [nowMillis].
+     * Returns how many were removed.
+     */
+    suspend fun purgeTrash(nowMillis: Long, retentionMillis: Long = TRASH_RETENTION_MILLIS): Int = 0
+
+    companion object {
+        /** How long a deleted recording stays restorable in the recycle bin. */
+        const val TRASH_RETENTION_DAYS = 30
+        const val TRASH_RETENTION_MILLIS = TRASH_RETENTION_DAYS * 24L * 60 * 60 * 1000
+    }
 }

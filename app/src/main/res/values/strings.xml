@@ -99,9 +99,26 @@
     <string name="files_rename_confirm">保存</string>
     <string name="files_rename_cancel">取消</string>
     <string name="files_delete_title">删除录音</string>
-    <string name="files_delete_message">确定要删除「%1$s」吗？删除后无法恢复。</string>
+    <string name="files_delete_message">确定要删除「%1$s」吗？删除后会移到「最近删除」，保留 30 天。</string>
     <string name="files_delete_confirm">删除</string>
     <string name="files_delete_cancel">取消</string>
+    <string name="files_trash_entry_count">最近删除 (%1$d)</string>
+    <string name="trash_title">最近删除</string>
+    <string name="trash_hint">删除的录音会先放在这里，30 天后自动清理，期间可以随时恢复。</string>
+    <string name="trash_empty">最近删除里没有录音</string>
+    <string name="trash_action_restore">恢复</string>
+    <string name="trash_action_delete">彻底删除</string>
+    <string name="trash_action_close">关闭</string>
+    <string name="trash_action_empty">清空全部</string>
+    <string name="trash_restore_success">已恢复「%1$s」</string>
+    <string name="trash_restore_failed">恢复失败</string>
+    <string name="trash_delete_failed">彻底删除失败</string>
+    <string name="trash_meta_line">删除于 %1$s · 时长 %2$s · %3$s</string>
+    <string name="trash_confirm_delete_title">彻底删除</string>
+    <string name="trash_confirm_delete_message">彻底删除「%1$s」后将无法恢复。</string>
+    <string name="trash_confirm_empty_title">清空最近删除</string>
+    <string name="trash_confirm_empty_message">确定要彻底删除最近删除里的全部 %1$d 条录音吗？此操作无法恢复。</string>
+    <string name="trash_empty_result">已清空 %1$d 条录音</string>
     <string name="rename_error_blank">名称不能为空</string>
     <string name="rename_error_too_long">名称过长（最多 60 个字）</string>
     <string name="rename_error_illegal">名称不能包含 / \\ : * ? &quot; &lt; &gt; | 等字符</string>
@@ -194,6 +211,6 @@
     <string name="files_selection_deselect">取消选择</string>
     <string name="files_action_delete_selected">删除所选</string>
     <string name="files_delete_multi_title">删除所选录音</string>
-    <string name="files_delete_multi_message">确定要删除所选的 %1$d 条录音吗？删除后无法恢复。</string>
+    <string name="files_delete_multi_message">确定要删除所选的 %1$d 条录音吗？删除后会移到「最近删除」，保留 30 天。</string>
     <string name="files_delete_multi_result">已删除 %1$d 条录音</string>
 </resources>

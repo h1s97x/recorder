@@ -11,6 +11,7 @@ import com.zenkit.recorder.domain.recording.RecordingNaming
 import com.zenkit.recorder.domain.recording.RecordingQuery
 import com.zenkit.recorder.domain.recording.RecordingRepository
 import com.zenkit.recorder.domain.recording.RenameResult
+import com.zenkit.recorder.domain.recording.TrashedRecording
 import com.zenkit.recorder.domain.recording.TrimError
 import com.zenkit.recorder.domain.recording.TrimMath
 import com.zenkit.recorder.domain.recording.TrimResult
@@ -36,6 +37,8 @@ class FileRecordingStore(
     private val trimmer: AudioTrimmer? = null,
     private val trimSuffix: String = DEFAULT_TRIM_SUFFIX,
 ) : RecordingRepository {
+
+    private val trashDir = File(dir, TRASH_DIR_NAME)
 
     override suspend fun loadAll(): List<Recording> = withContext(Dispatchers.IO) {
         val context = currentCoroutineContext()
@@ -95,12 +98,120 @@ class FileRecordingStore(
         if (!isLibraryFileName(fileName)) return@withContext false
         val file = File(dir, fileName)
         if (!file.isFile) return@withContext false
+        moveToTrash(file)
+    }
+
+    override suspend fun loadTrash(): List<TrashedRecording> = withContext(Dispatchers.IO) {
+        val context = currentCoroutineContext()
+        val files = trashFiles() ?: return@withContext emptyList()
+        files.mapNotNull { file ->
+            context.ensureActive()
+            if (file.length() <= 0L) return@mapNotNull null
+            val meta = readTrashMeta(file.name)
+            val deletedAt = file.lastModified()
+            val duration = runCatching { durationProbe(file) }.getOrDefault(0L).coerceAtLeast(0L)
+            TrashedRecording(
+                fileName = file.name,
+                title = RecordingNaming.titleFor(meta.originalFileName ?: file.name),
+                durationMs = duration,
+                sizeBytes = file.length(),
+                deletedAtMillis = deletedAt,
+                createdAtMillis = meta.createdAtMillis ?: deletedAt,
+            )
+        }.sortedWith(compareByDescending<TrashedRecording> { it.deletedAtMillis }.thenByDescending { it.title })
+    }
+
+    override suspend fun restoreFromTrash(fileName: String): Boolean = withContext(Dispatchers.IO) {
+        if (!isLibraryFileName(fileName)) return@withContext false
+        val source = File(trashDir, fileName)
+        if (!source.isFile) return@withContext false
+        val meta = readTrashMeta(fileName)
+        val originalName = meta.originalFileName ?: fileName
+        val extension = RecordingNaming.extensionFor(originalName)
+        val title = RecordingNaming.uniqueTitle(RecordingNaming.titleFor(originalName), existingTitles())
+        val target = File(dir, RecordingNaming.fileNameFor(title, extension))
+        if (target.exists() || !source.renameTo(target)) return@withContext false
+        runCatching { target.setLastModified(meta.createdAtMillis ?: System.currentTimeMillis()) }
+        File(trashDir, fileName + TRASH_META_SUFFIX).delete()
+        moveSidecar(trashDir, dir, fileName, target.name, WaveformSidecar.SUFFIX)
+        moveSidecar(trashDir, dir, fileName, target.name, MarkerSidecar.SUFFIX)
+        true
+    }
+
+    override suspend fun deleteFromTrash(fileName: String): Boolean = withContext(Dispatchers.IO) {
+        if (!isLibraryFileName(fileName)) return@withContext false
+        val file = File(trashDir, fileName)
+        if (!file.isFile) return@withContext false
+        deleteTrashFiles(file)
+    }
+
+    override suspend fun emptyTrash(): Int = withContext(Dispatchers.IO) {
+        val files = trashFiles() ?: return@withContext 0
+        files.count { deleteTrashFiles(it) }
+    }
+
+    override suspend fun purgeTrash(nowMillis: Long, retentionMillis: Long): Int = withContext(Dispatchers.IO) {
+        if (retentionMillis <= 0L) return@withContext 0
+        val files = trashFiles() ?: return@withContext 0
+        val cutoff = nowMillis - retentionMillis
+        files.count { file -> file.lastModified() < cutoff && deleteTrashFiles(file) }
+    }
+
+    /** Moves a library file and its sidecars into [trashDir] under the original or a unique name. */
+    private fun moveToTrash(file: File): Boolean {
+        if (!trashDir.exists() && !trashDir.mkdirs()) return false
+        val originalCreatedAt = file.lastModified()
+        val takenTitles = trashFiles().orEmpty().mapTo(HashSet()) { RecordingNaming.titleFor(it.name) }
+        val title = RecordingNaming.uniqueTitle(RecordingNaming.titleFor(file.name), takenTitles)
+        val targetName = RecordingNaming.fileNameFor(title, RecordingNaming.extensionFor(file.name))
+        val target = File(trashDir, targetName)
+        if (target.exists() || !file.renameTo(target)) return false
+        runCatching { target.setLastModified(System.currentTimeMillis()) }
+        writeTrashMeta(targetName, createdAtMillis = originalCreatedAt, originalFileName = file.name)
+        moveSidecar(dir, trashDir, file.name, targetName, WaveformSidecar.SUFFIX)
+        moveSidecar(dir, trashDir, file.name, targetName, MarkerSidecar.SUFFIX)
+        return true
+    }
+
+    private fun deleteTrashFiles(file: File): Boolean {
         val deleted = file.delete()
         if (deleted) {
-            WaveformSidecar.delete(dir, fileName)
-            MarkerSidecar.delete(dir, fileName)
+            File(trashDir, file.name + TRASH_META_SUFFIX).delete()
+            WaveformSidecar.delete(trashDir, file.name)
+            MarkerSidecar.delete(trashDir, file.name)
         }
-        deleted
+        return deleted
+    }
+
+    private fun trashFiles(): List<File>? =
+        trashDir.listFiles { file -> file.isFile && RecordingNaming.isAudioFile(file.name) }?.toList()
+
+    private fun moveSidecar(fromDir: File, toDir: File, fromAudioName: String, toAudioName: String, suffix: String) {
+        val source = File(fromDir, fromAudioName + suffix)
+        if (!source.isFile) return
+        runCatching {
+            val target = File(toDir, toAudioName + suffix)
+            if (target.exists()) target.delete()
+            if (!source.renameTo(target)) source.delete()
+        }
+    }
+
+    /** Restoring metadata: the recording time and the original library name, when known. */
+    private data class TrashMeta(val createdAtMillis: Long?, val originalFileName: String?)
+
+    private fun writeTrashMeta(trashFileName: String, createdAtMillis: Long, originalFileName: String) {
+        runCatching {
+            File(trashDir, trashFileName + TRASH_META_SUFFIX).writeText("$createdAtMillis\n$originalFileName")
+        }
+    }
+
+    private fun readTrashMeta(trashFileName: String): TrashMeta {
+        val lines = runCatching {
+            File(trashDir, trashFileName + TRASH_META_SUFFIX).takeIf { it.isFile }?.readText()?.lines()
+        }.getOrNull() ?: return TrashMeta(null, null)
+        val createdAt = lines.getOrNull(0)?.trim()?.toLongOrNull()
+        val original = lines.getOrNull(1)?.trim()?.takeIf { isLibraryFileName(it) }
+        return TrashMeta(createdAt, original)
     }
 
     override suspend fun pendingDrafts(): List<PendingRecording> = withContext(Dispatchers.IO) {
@@ -275,5 +386,7 @@ class FileRecordingStore(
     companion object {
         const val TEMP_SUFFIX = ".part"
         const val DEFAULT_TRIM_SUFFIX = "剪辑"
+        const val TRASH_DIR_NAME = ".trash"
+        const val TRASH_META_SUFFIX = ".deleted"
     }
 }

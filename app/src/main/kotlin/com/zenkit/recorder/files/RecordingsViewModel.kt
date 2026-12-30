@@ -13,6 +13,7 @@ import com.zenkit.recorder.domain.recording.RecordingRepository
 import com.zenkit.recorder.domain.recording.RecordingSort
 import com.zenkit.recorder.domain.recording.RecordingSortStore
 import com.zenkit.recorder.domain.recording.RenameResult
+import com.zenkit.recorder.domain.recording.TrashedRecording
 import com.zenkit.recorder.domain.recording.Waveform
 import com.zenkit.recorder.domain.recording.WaveformSource
 import kotlinx.coroutines.CancellationException
@@ -83,6 +84,7 @@ class RecordingsViewModel(
     private val _inlinePlayback = MutableStateFlow(InlinePlaybackState())
     private val _pendingDrafts = MutableStateFlow<List<PendingRecording>>(emptyList())
     private val _selection = MutableStateFlow(LibrarySelectionState())
+    private val _trash = MutableStateFlow<List<TrashedRecording>>(emptyList())
 
     val query: StateFlow<String> = _query.asStateFlow()
     val sort: StateFlow<RecordingSort> = _sort.asStateFlow()
@@ -93,6 +95,7 @@ class RecordingsViewModel(
     val exporting: StateFlow<Boolean> = _exporting.asStateFlow()
     val inlinePlayback: StateFlow<InlinePlaybackState> = _inlinePlayback.asStateFlow()
     val selection: StateFlow<LibrarySelectionState> = _selection.asStateFlow()
+    val trash: StateFlow<List<TrashedRecording>> = _trash.asStateFlow()
 
     /** Unfinished `.part` drafts left by an interrupted recording, awaiting restore or cleanup. */
     val pendingDrafts: StateFlow<List<PendingRecording>> = _pendingDrafts.asStateFlow()
@@ -130,7 +133,20 @@ class RecordingsViewModel(
         viewModelScope.launch {
             reloadLibrary()
             reloadPendingDrafts()
+            reloadTrash()
             _loaded.value = true
+        }
+    }
+
+    /** Purges expired trash entries, then reloads the recycle bin; failures keep the previous list. */
+    private suspend fun reloadTrash() {
+        try {
+            repository.purgeTrash(System.currentTimeMillis())
+            _trash.value = repository.loadTrash()
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Throwable) {
+            // The recycle bin is secondary to the library; keep its previous contents on failure.
         }
     }
 
@@ -312,6 +328,49 @@ class RecordingsViewModel(
         return deleted
     }
 
+    /** Moves a trashed recording back into the library; returns true when it was restored. */
+    suspend fun restoreFromTrash(fileName: String): Boolean {
+        val restored = try {
+            repository.restoreFromTrash(fileName)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Throwable) {
+            false
+        }
+        if (restored) {
+            reloadLibrary()
+            reloadTrash()
+            _loaded.value = true
+        }
+        return restored
+    }
+
+    /** Permanently deletes one entry from the recycle bin; returns true when it was removed. */
+    suspend fun deleteFromTrash(fileName: String): Boolean {
+        val removed = try {
+            repository.deleteFromTrash(fileName)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Throwable) {
+            false
+        }
+        if (removed) reloadTrash()
+        return removed
+    }
+
+    /** Permanently deletes everything in the recycle bin; returns how many entries were removed. */
+    suspend fun emptyTrash(): Int {
+        val removed = try {
+            repository.emptyTrash()
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Throwable) {
+            0
+        }
+        if (removed > 0) reloadTrash()
+        return removed
+    }
+
     /** Enters multi-select mode, optionally pre-selecting [fileName] (long-press entry). */
     fun startSelection(fileName: String? = null) {
         stopInlinePlayback()
@@ -382,6 +441,7 @@ class RecordingsViewModel(
             }
         }
         reloadLibrary()
+        reloadTrash()
         _loaded.value = true
         _selection.value = LibrarySelectionState()
         return deleted

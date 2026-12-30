@@ -5,6 +5,7 @@ import com.zenkit.recorder.domain.recording.NameError
 import com.zenkit.recorder.domain.recording.NameValidation
 import com.zenkit.recorder.domain.recording.PendingRecording
 import com.zenkit.recorder.domain.recording.RecordingNaming
+import com.zenkit.recorder.domain.recording.RecordingRepository
 import com.zenkit.recorder.domain.recording.RenameResult
 import com.zenkit.recorder.domain.recording.TrimError
 import com.zenkit.recorder.domain.recording.TrimResult
@@ -208,7 +209,8 @@ class FileRecordingStoreTest {
         assertFalse(File(dir, "删我.m4a").exists())
         assertFalse(store.delete("删我.m4a"))
         assertFalse(store.delete("进行中.m4a.part"))
-        assertEquals(listOf("留着.m4a"), dir.list()!!.toList())
+        assertEquals(listOf("留着.m4a"), dir.list()!!.filterNot { it == FileRecordingStore.TRASH_DIR_NAME })
+        assertTrue(File(dir, FileRecordingStore.TRASH_DIR_NAME).isDirectory, "deleted audio is moved to the trash folder")
     }
 
     @Test
@@ -800,6 +802,201 @@ class FileRecordingStoreTest {
 
         assertIs<TrimResult.Success>(trimStore(trimmer).trim("线程.m4a", 0L, 2_000L))
         assertTrue(threadName != null && threadName != Thread.currentThread().name)
+    }
+
+    private fun trashDir() = File(dir, FileRecordingStore.TRASH_DIR_NAME)
+
+    @Test
+    fun delete_movesAudioSidecarsAndMetaIntoTrash() = runTest {
+        writeRecording("会议.m4a", bytes = 16, modified = 5_000L)
+        WaveformSidecar.write(dir, "会议.m4a", listOf(0.2f, 0.8f))
+        MarkerSidecar.write(dir, "会议.m4a", listOf(1_000L, 2_000L))
+        val before = System.currentTimeMillis()
+
+        assertTrue(store().delete("会议.m4a"))
+
+        assertFalse(File(dir, "会议.m4a").exists())
+        assertNull(WaveformSidecar.read(dir, "会议.m4a"))
+        assertTrue(MarkerSidecar.read(dir, "会议.m4a").isEmpty())
+        assertTrue(File(trashDir(), "会议.m4a").isFile)
+        assertEquals(listOf(0.2f, 0.8f), WaveformSidecar.read(trashDir(), "会议.m4a"))
+        assertEquals(listOf(1_000L, 2_000L), MarkerSidecar.read(trashDir(), "会议.m4a"))
+        assertTrue(File(trashDir(), "会议.m4a${FileRecordingStore.TRASH_META_SUFFIX}").isFile)
+        assertTrue(File(trashDir(), "会议.m4a").lastModified() >= before - 1_000L)
+        assertTrue(store().loadAll().isEmpty(), "trashed audio is no longer part of the library")
+    }
+
+    @Test
+    fun loadTrash_reportsTitleDurationSizeAndTimesSortedByDeletedAt() = runTest {
+        writeRecording("旧录音.m4a", bytes = 10, modified = 1_000L)
+        writeRecording("新录音.m4a", bytes = 20, modified = 2_000L)
+        val store = store { 4_200L }
+        assertTrue(store.delete("旧录音.m4a"))
+        assertTrue(File(trashDir(), "旧录音.m4a").setLastModified(10_000L))
+        assertTrue(store.delete("新录音.m4a"))
+        assertTrue(File(trashDir(), "新录音.m4a").setLastModified(20_000L))
+
+        val trashed = store.loadTrash()
+
+        assertEquals(listOf("新录音", "旧录音"), trashed.map { it.title })
+        val newest = trashed.first()
+        assertEquals("新录音.m4a", newest.fileName)
+        assertEquals(4_200L, newest.durationMs)
+        assertEquals(20L, newest.sizeBytes)
+        assertEquals(20_000L, newest.deletedAtMillis)
+        assertEquals(2_000L, newest.createdAtMillis)
+        assertEquals(1_000L, trashed.last().createdAtMillis)
+    }
+
+    @Test
+    fun delete_sameTitleTwiceUsesUniqueTrashNameAndRestoreKeepsOriginalTitle() = runTest {
+        writeRecording("会议.m4a", modified = 1_000L)
+        val store = store()
+        assertTrue(store.delete("会议.m4a"))
+        writeRecording("会议.m4a", modified = 2_000L)
+        assertTrue(store.delete("会议.m4a"))
+
+        assertEquals(
+            setOf("会议.m4a", "会议 (2).m4a"),
+            trashDir().listFiles()!!.filter { it.isFile && it.name.endsWith(".m4a") }.map { it.name }.toSet(),
+        )
+        assertEquals(listOf("会议", "会议"), store.loadTrash().map { it.title })
+
+        assertTrue(store.restoreFromTrash("会议 (2).m4a"))
+        assertEquals(listOf("会议.m4a"), dir.list()!!.filterNot { it == FileRecordingStore.TRASH_DIR_NAME })
+        assertEquals(2_000L, File(dir, "会议.m4a").lastModified())
+        assertEquals(listOf("会议.m4a"), store.loadTrash().map { it.fileName })
+    }
+
+    @Test
+    fun restoreFromTrash_restoresTimeSidecarsAndRemovesTrashMeta() = runTest {
+        writeRecording("会议.m4a", bytes = 16, modified = 5_000L)
+        WaveformSidecar.write(dir, "会议.m4a", listOf(0.3f, 0.7f))
+        MarkerSidecar.write(dir, "会议.m4a", listOf(1_500L))
+        val store = store()
+        assertTrue(store.delete("会议.m4a"))
+
+        assertTrue(store.restoreFromTrash("会议.m4a"))
+
+        assertTrue(File(dir, "会议.m4a").isFile)
+        assertEquals(5_000L, File(dir, "会议.m4a").lastModified())
+        assertEquals(listOf(0.3f, 0.7f), WaveformSidecar.read(dir, "会议.m4a"))
+        assertEquals(listOf(1_500L), MarkerSidecar.read(dir, "会议.m4a"))
+        assertTrue(store.loadTrash().isEmpty())
+        assertEquals(emptyList(), trashDir().list()!!.toList())
+        val library = store.loadAll().single()
+        assertEquals("会议", library.title)
+        assertEquals(5_000L, library.createdAtMillis)
+    }
+
+    @Test
+    fun restoreFromTrash_usesUniqueTitleWhenOriginalNameIsTaken() = runTest {
+        writeRecording("会议.m4a", modified = 1_000L)
+        val store = store()
+        assertTrue(store.delete("会议.m4a"))
+        writeRecording("会议.m4a", modified = 2_000L)
+
+        assertTrue(store.restoreFromTrash("会议.m4a"))
+
+        assertEquals(setOf("会议.m4a", "会议 (2).m4a"), dir.listFiles()!!.filter { it.isFile }.map { it.name }.toSet())
+        assertEquals(1_000L, File(dir, "会议 (2).m4a").lastModified())
+        assertEquals(2_000L, File(dir, "会议.m4a").lastModified(), "existing library file stays untouched")
+        assertTrue(store.loadTrash().isEmpty())
+    }
+
+    @Test
+    fun restoreFromTrash_rejectsMissingForeignTempAndTraversalNames() = runTest {
+        val store = store()
+        assertFalse(store.restoreFromTrash("不存在.m4a"))
+        assertFalse(store.restoreFromTrash(""))
+        assertFalse(store.restoreFromTrash("../会议.m4a"))
+        assertFalse(store.restoreFromTrash("说明.txt"))
+        writeRecording("进行中.m4a.part", bytes = 8)
+        assertFalse(store.restoreFromTrash("进行中.m4a.part"))
+        val outside = File(dir.parentFile, "recorder-trash-outside-${dir.name}.m4a").apply { writeBytes(byteArrayOf(1)) }
+        try {
+            assertFalse(store.delete("../${outside.name}"))
+            assertTrue(outside.isFile)
+        } finally {
+            outside.delete()
+        }
+    }
+
+    @Test
+    fun deleteFromTrash_removesAudioSidecarsAndMetaPermanently() = runTest {
+        writeRecording("会议.m4a")
+        WaveformSidecar.write(dir, "会议.m4a", listOf(0.5f))
+        MarkerSidecar.write(dir, "会议.m4a", listOf(900L))
+        val store = store()
+        assertTrue(store.delete("会议.m4a"))
+
+        assertTrue(store.deleteFromTrash("会议.m4a"))
+
+        assertTrue(store.loadTrash().isEmpty())
+        assertEquals(emptyList(), trashDir().list()!!.toList())
+        assertFalse(store.deleteFromTrash("会议.m4a"))
+        assertFalse(store.deleteFromTrash("../会议.m4a"))
+        assertFalse(store.deleteFromTrash("说明.txt"))
+    }
+
+    @Test
+    fun emptyTrash_removesAllEntriesAndKeepsForeignFiles() = runTest {
+        writeRecording("一.m4a")
+        writeRecording("二.m4a")
+        val store = store()
+        assertTrue(store.delete("一.m4a"))
+        assertTrue(store.delete("二.m4a"))
+        File(trashDir(), "说明.txt").writeText("keep")
+
+        assertEquals(2, store.emptyTrash())
+
+        assertTrue(store.loadTrash().isEmpty())
+        assertEquals(listOf("说明.txt"), trashDir().list()!!.toList())
+        assertEquals(0, store.emptyTrash())
+        assertEquals(0, FileRecordingStore(File(dir, "nope")).emptyTrash())
+    }
+
+    @Test
+    fun purgeTrash_removesOnlyEntriesOlderThanRetention() = runTest {
+        writeRecording("过期.m4a")
+        writeRecording("保留.m4a")
+        val store = store()
+        assertTrue(store.delete("过期.m4a"))
+        assertTrue(store.delete("保留.m4a"))
+        val now = 100L * 24 * 60 * 60 * 1000
+        val retention = RecordingRepository.TRASH_RETENTION_MILLIS
+        assertTrue(File(trashDir(), "过期.m4a").setLastModified(now - retention - 1_000L))
+        assertTrue(File(trashDir(), "保留.m4a").setLastModified(now - retention + 1_000L))
+
+        assertEquals(1, store.purgeTrash(now, retention))
+
+        assertEquals(listOf("保留.m4a"), store.loadTrash().map { it.fileName })
+        assertFalse(File(trashDir(), "过期.m4a").exists())
+        assertFalse(File(trashDir(), "过期.m4a${FileRecordingStore.TRASH_META_SUFFIX}").exists())
+        assertEquals(0, store.purgeTrash(now, 0L))
+        assertEquals(0, store.purgeTrash(now, retention))
+        assertEquals(0, FileRecordingStore(File(dir, "nope")).purgeTrash(now, retention))
+    }
+
+    @Test
+    fun purgeTrash_usesRepositoryDefaultRetention() = runTest {
+        writeRecording("旧.m4a")
+        val store: RecordingRepository = store()
+        assertTrue(store.delete("旧.m4a"))
+        val now = 100L * 24 * 60 * 60 * 1000
+        assertTrue(File(trashDir(), "旧.m4a").setLastModified(now - RecordingRepository.TRASH_RETENTION_MILLIS - 1L))
+
+        assertEquals(1, store.purgeTrash(now))
+        assertTrue(store.loadTrash().isEmpty())
+    }
+
+    @Test
+    fun delete_whenTrashFolderCannotBeCreatedKeepsLibraryFile() = runTest {
+        writeRecording("会议.m4a", modified = 1_000L)
+        File(dir, FileRecordingStore.TRASH_DIR_NAME).writeText("not a folder")
+
+        assertFalse(store().delete("会议.m4a"), "delete keeps the library file while the trash path is a plain file")
+        assertTrue(File(dir, "会议.m4a").isFile)
     }
 
     private fun assertInvalid(expected: NameError, result: RenameResult) {

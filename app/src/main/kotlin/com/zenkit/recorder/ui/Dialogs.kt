@@ -24,11 +24,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -57,6 +60,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
@@ -76,6 +80,7 @@ import com.zenkit.recorder.domain.recording.PlaybackMath
 import com.zenkit.recorder.domain.recording.RecordingFormatter
 import com.zenkit.recorder.domain.recording.RecordingNaming
 import com.zenkit.recorder.domain.recording.RenameResult
+import com.zenkit.recorder.domain.recording.TrashedRecording
 import com.zenkit.recorder.domain.recording.TrimError
 import com.zenkit.recorder.domain.recording.TrimMath
 import com.zenkit.recorder.domain.recording.TrimResult
@@ -794,6 +799,348 @@ fun DeleteSelectedDialog(
                     enabled = !busy,
                 )
             }
+        }
+    }
+}
+
+/**
+ * Recycle bin dialog: lists deleted recordings with restore and delete-forever actions plus an
+ * empty-all action. Destructive confirmations are shown inline so dialogs never stack.
+ */
+@Composable
+fun TrashDialog(
+    items: List<TrashedRecording>,
+    onDismiss: () -> Unit,
+    onRestore: suspend (TrashedRecording) -> Boolean,
+    onDelete: suspend (TrashedRecording) -> Boolean,
+    onEmptyAll: suspend () -> Int,
+    onRestored: (TrashedRecording) -> Unit = {},
+    onEmptied: (Int) -> Unit = {},
+) {
+    val scheme = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var errorRes by remember { mutableStateOf<Int?>(null) }
+    var pendingDelete by remember { mutableStateOf<TrashedRecording?>(null) }
+    var pendingEmpty by remember { mutableStateOf(false) }
+
+    RecorderDialogCard(
+        onDismiss = onDismiss,
+        canDismiss = { !busy },
+    ) { dismiss ->
+        val deleteTarget = pendingDelete
+        when {
+            deleteTarget != null -> TrashConfirmBody(
+                title = stringResource(R.string.trash_confirm_delete_title),
+                message = stringResource(R.string.trash_confirm_delete_message, deleteTarget.title),
+                confirmText = stringResource(R.string.trash_action_delete),
+                errorText = errorRes?.let { stringResource(it) },
+                busy = busy,
+                onCancel = { if (!busy) pendingDelete = null },
+                onConfirm = {
+                    if (!busy) {
+                        busy = true
+                        errorRes = null
+                        scope.launch {
+                            val removed = try {
+                                onDelete(deleteTarget)
+                            } catch (cancel: CancellationException) {
+                                throw cancel
+                            } catch (_: Throwable) {
+                                false
+                            }
+                            busy = false
+                            if (removed) {
+                                pendingDelete = null
+                            } else {
+                                errorRes = R.string.trash_delete_failed
+                            }
+                        }
+                    }
+                },
+            )
+            pendingEmpty -> TrashConfirmBody(
+                title = stringResource(R.string.trash_confirm_empty_title),
+                message = stringResource(R.string.trash_confirm_empty_message, items.size),
+                confirmText = stringResource(R.string.trash_action_empty),
+                errorText = errorRes?.let { stringResource(it) },
+                busy = busy,
+                onCancel = { if (!busy) pendingEmpty = false },
+                onConfirm = {
+                    if (!busy) {
+                        busy = true
+                        errorRes = null
+                        scope.launch {
+                            val removed = try {
+                                onEmptyAll()
+                            } catch (cancel: CancellationException) {
+                                throw cancel
+                            } catch (_: Throwable) {
+                                0
+                            }
+                            busy = false
+                            if (removed > 0) {
+                                pendingEmpty = false
+                                runCatching { onEmptied(removed) }
+                            } else {
+                                errorRes = R.string.trash_delete_failed
+                            }
+                        }
+                    }
+                },
+            )
+            else -> {
+                Text(
+                    text = stringResource(R.string.trash_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = scheme.onSurface,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.trash_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    lineHeight = 18.sp,
+                )
+                Spacer(Modifier.height(14.dp))
+                if (items.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 26.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.trash_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = scheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 300.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        items(items, key = { it.fileName }) { item ->
+                            TrashRow(
+                                item = item,
+                                enabled = !busy,
+                                onRestore = {
+                                    if (!busy) {
+                                        busy = true
+                                        errorRes = null
+                                        scope.launch {
+                                            val restored = try {
+                                                onRestore(item)
+                                            } catch (cancel: CancellationException) {
+                                                throw cancel
+                                            } catch (_: Throwable) {
+                                                false
+                                            }
+                                            busy = false
+                                            if (restored) {
+                                                runCatching { onRestored(item) }
+                                            } else {
+                                                errorRes = R.string.trash_restore_failed
+                                            }
+                                        }
+                                    }
+                                },
+                                onDelete = {
+                                    if (!busy) {
+                                        errorRes = null
+                                        pendingDelete = item
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+                errorRes?.let { res ->
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = stringResource(res),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.error,
+                    )
+                }
+                Spacer(Modifier.height(18.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    DialogPillButton(
+                        text = stringResource(R.string.trash_action_close),
+                        onClick = { if (!busy) dismiss(false) },
+                        modifier = Modifier.weight(1f),
+                        containerColor = scheme.surfaceContainerHigh,
+                        contentColor = scheme.onSurface,
+                        enabled = !busy,
+                    )
+                    DialogPillButton(
+                        text = stringResource(R.string.trash_action_empty),
+                        onClick = {
+                            if (!busy && items.isNotEmpty()) {
+                                errorRes = null
+                                pendingEmpty = true
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        containerColor = scheme.errorContainer,
+                        contentColor = scheme.error,
+                        enabled = !busy && items.isNotEmpty(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrashRow(
+    item: TrashedRecording,
+    enabled: Boolean,
+    onRestore: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val locale = LocalConfiguration.current.locales[0]
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(scheme.surfaceContainerLow)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        Text(
+            text = item.title,
+            style = MaterialTheme.typography.titleMedium,
+            color = scheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = stringResource(
+                R.string.trash_meta_line,
+                RecordingFormatter.formatDate(
+                    item.deletedAtMillis,
+                    System.currentTimeMillis(),
+                    locale = locale,
+                ),
+                RecordingFormatter.formatDuration(item.durationMs),
+                RecordingFormatter.formatSize(item.sizeBytes),
+            ),
+            style = TabularNumbers.copy(fontSize = 12.sp, lineHeight = 16.sp),
+            color = scheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            DialogPillButton(
+                text = stringResource(R.string.trash_action_restore),
+                onClick = onRestore,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(40.dp),
+                containerColor = scheme.primaryContainer,
+                contentColor = scheme.onPrimaryContainer,
+                enabled = enabled,
+            )
+            DialogPillButton(
+                text = stringResource(R.string.trash_action_delete),
+                onClick = onDelete,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(40.dp),
+                containerColor = scheme.surfaceContainerHigh,
+                contentColor = scheme.error,
+                enabled = enabled,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TrashConfirmBody(
+    title: String,
+    message: String,
+    confirmText: String,
+    errorText: String?,
+    busy: Boolean,
+    onCancel: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .clip(CircleShape)
+                .background(scheme.errorContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            RecorderIconImage(
+                icon = RecorderIcon.DELETE,
+                modifier = Modifier.size(26.dp),
+                tint = scheme.error,
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            color = scheme.onSurface,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = scheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            lineHeight = 21.sp,
+        )
+        if (errorText != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = errorText,
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.error,
+                textAlign = TextAlign.Center,
+            )
+        }
+        Spacer(Modifier.height(20.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            DialogPillButton(
+                text = stringResource(R.string.files_delete_cancel),
+                onClick = onCancel,
+                modifier = Modifier.weight(1f),
+                containerColor = scheme.surfaceContainerHigh,
+                contentColor = scheme.onSurface,
+                enabled = !busy,
+            )
+            DialogPillButton(
+                text = confirmText,
+                onClick = onConfirm,
+                modifier = Modifier.weight(1f),
+                containerColor = scheme.error,
+                contentColor = scheme.onError,
+                enabled = !busy,
+            )
         }
     }
 }

@@ -12,6 +12,7 @@ import com.zenkit.recorder.domain.recording.RecordingRepository
 import com.zenkit.recorder.domain.recording.RecordingSort
 import com.zenkit.recorder.domain.recording.RecordingSortStore
 import com.zenkit.recorder.domain.recording.RenameResult
+import com.zenkit.recorder.domain.recording.TrashedRecording
 import com.zenkit.recorder.domain.recording.Waveform
 import com.zenkit.recorder.domain.recording.WaveformSource
 import kotlinx.coroutines.CancellationException
@@ -76,7 +77,68 @@ class RecordingsViewModelTest {
             deleteError?.let { throw it }
             if (fileName in rejectDelete) return false
             deleteResult?.let { return it }
-            return items.removeAll { it.fileName == fileName }
+            val removed = items.firstOrNull { it.fileName == fileName } ?: return false
+            items.remove(removed)
+            trash += TrashedRecording(
+                fileName = removed.fileName,
+                title = removed.title,
+                durationMs = removed.durationMs,
+                sizeBytes = removed.sizeBytes,
+                deletedAtMillis = nextDeletedAtMillis++,
+                createdAtMillis = removed.createdAtMillis,
+            )
+            return true
+        }
+
+        val trash = mutableListOf<TrashedRecording>()
+        var nextDeletedAtMillis = System.currentTimeMillis()
+        val purgeNowCalls = mutableListOf<Long>()
+        var purgeError: Throwable? = null
+        var loadTrashError: Throwable? = null
+        var restoreError: Throwable? = null
+        var deleteFromTrashError: Throwable? = null
+        var emptyTrashError: Throwable? = null
+
+        override suspend fun loadTrash(): List<TrashedRecording> {
+            loadTrashError?.let { throw it }
+            return trash.sortedByDescending { it.deletedAtMillis }
+        }
+
+        override suspend fun restoreFromTrash(fileName: String): Boolean {
+            restoreError?.let { throw it }
+            val item = trash.firstOrNull { it.fileName == fileName } ?: return false
+            trash.remove(item)
+            items += Recording(
+                fileName = item.fileName,
+                title = item.title,
+                durationMs = item.durationMs,
+                sizeBytes = item.sizeBytes,
+                createdAtMillis = item.createdAtMillis,
+                filePath = "/tmp/${item.fileName}",
+            )
+            return true
+        }
+
+        override suspend fun deleteFromTrash(fileName: String): Boolean {
+            deleteFromTrashError?.let { throw it }
+            return trash.removeAll { it.fileName == fileName }
+        }
+
+        override suspend fun emptyTrash(): Int {
+            emptyTrashError?.let { throw it }
+            val removed = trash.size
+            trash.clear()
+            return removed
+        }
+
+        override suspend fun purgeTrash(nowMillis: Long, retentionMillis: Long): Int {
+            purgeNowCalls += nowMillis
+            purgeError?.let { throw it }
+            if (retentionMillis <= 0L) return 0
+            val cutoff = nowMillis - retentionMillis
+            val expired = trash.filter { it.deletedAtMillis < cutoff }
+            trash.removeAll(expired)
+            return expired.size
         }
 
         override suspend fun importAudio(displayName: String?, open: () -> InputStream, timestampMillis: Long): Recording? =
@@ -1216,6 +1278,15 @@ class RecordingsViewModelTest {
         modifiedAtMillis = modified,
     )
 
+    private fun trashed(title: String, deletedAt: Long, createdAt: Long = 100L) = TrashedRecording(
+        fileName = "$title.m4a",
+        title = title,
+        durationMs = 12_000L,
+        sizeBytes = 40_000L,
+        deletedAtMillis = deletedAt,
+        createdAtMillis = createdAt,
+    )
+
     @Test
     fun refresh_loadsPendingDraftsNewestFirst() = runTest(dispatcher) {
         val repo = FakeRepository(emptyList())
@@ -1749,5 +1820,148 @@ class RecordingsViewModelTest {
 
         viewModel.toggleSelectAll()
         assertEquals(setOf("乙.m4a"), viewModel.selection.value.selected)
+    }
+
+    @Test
+    fun refresh_loadsTrashAndPurgesExpiredEntries() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("甲", 100L)))
+        val now = System.currentTimeMillis()
+        repo.trash += trashed("过期", deletedAt = now - RecordingRepository.TRASH_RETENTION_MILLIS - 10_000L)
+        repo.trash += trashed("保留", deletedAt = now)
+        val viewModel = RecordingsViewModel(repo)
+
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertEquals(listOf("保留"), viewModel.trash.value.map { it.title })
+        assertEquals(1, repo.purgeNowCalls.size)
+        assertTrue(repo.purgeNowCalls.single() >= now)
+        assertTrue(viewModel.loaded.value)
+    }
+
+    @Test
+    fun delete_movesRecordingIntoTrash() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("甲", 100L)))
+        val viewModel = RecordingsViewModel(repo)
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertTrue(viewModel.delete("甲.m4a"))
+        advanceUntilIdle()
+
+        assertTrue(viewModel.recordings.value.isEmpty())
+        assertEquals(listOf("甲"), viewModel.trash.value.map { it.title })
+        assertEquals(100L, viewModel.trash.value.single().createdAtMillis)
+    }
+
+    @Test
+    fun deleteSelected_movesSelectedItemsIntoTrash() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("甲", 100L), recording("乙", 200L), recording("丙", 300L)))
+        val viewModel = RecordingsViewModel(repo)
+        viewModel.refresh()
+        advanceUntilIdle()
+        viewModel.startSelection("甲.m4a")
+        viewModel.toggleSelection("丙.m4a")
+
+        assertEquals(2, viewModel.deleteSelected())
+        advanceUntilIdle()
+
+        assertEquals(listOf("乙"), viewModel.recordings.value.map { it.title })
+        assertEquals(setOf("甲", "丙"), viewModel.trash.value.map { it.title }.toSet())
+    }
+
+    @Test
+    fun restoreFromTrash_returnsRecordingToLibraryAndRefreshesTrash() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("乙", 200L)))
+        repo.trash += trashed("会议", deletedAt = System.currentTimeMillis(), createdAt = 1_000L)
+        val viewModel = RecordingsViewModel(repo)
+        viewModel.refresh()
+        advanceUntilIdle()
+        assertEquals(listOf("会议"), viewModel.trash.value.map { it.title })
+
+        assertTrue(viewModel.restoreFromTrash("会议.m4a"))
+        advanceUntilIdle()
+
+        assertTrue(viewModel.trash.value.isEmpty())
+        assertEquals(setOf("乙", "会议"), viewModel.recordings.value.map { it.title }.toSet())
+        assertEquals(1_000L, repo.items.first { it.title == "会议" }.createdAtMillis)
+    }
+
+    @Test
+    fun restoreFromTrash_failureKeepsTrashAndReturnsFalse() = runTest(dispatcher) {
+        val repo = FakeRepository(emptyList())
+        repo.trash += trashed("会议", deletedAt = System.currentTimeMillis())
+        val viewModel = RecordingsViewModel(repo)
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertFalse(viewModel.restoreFromTrash("不存在.m4a"))
+        repo.restoreError = IllegalStateException("rename failed")
+        assertFalse(viewModel.restoreFromTrash("会议.m4a"))
+        assertEquals(listOf("会议"), viewModel.trash.value.map { it.title })
+    }
+
+    @Test
+    fun deleteFromTrash_removesOnlyRequestedEntry() = runTest(dispatcher) {
+        val repo = FakeRepository(emptyList())
+        val now = System.currentTimeMillis()
+        repo.trash += trashed("一", deletedAt = now)
+        repo.trash += trashed("二", deletedAt = now + 1)
+        val viewModel = RecordingsViewModel(repo)
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertTrue(viewModel.deleteFromTrash("一.m4a"))
+        assertEquals(listOf("二"), viewModel.trash.value.map { it.title })
+        assertFalse(viewModel.deleteFromTrash("不存在.m4a"))
+        repo.deleteFromTrashError = IllegalStateException("io")
+        assertFalse(viewModel.deleteFromTrash("二.m4a"))
+        assertEquals(listOf("二"), viewModel.trash.value.map { it.title })
+    }
+
+    @Test
+    fun emptyTrash_returnsRemovedCountAndClearsTrash() = runTest(dispatcher) {
+        val repo = FakeRepository(emptyList())
+        val now = System.currentTimeMillis()
+        repo.trash += trashed("一", deletedAt = now)
+        repo.trash += trashed("二", deletedAt = now + 1)
+        val viewModel = RecordingsViewModel(repo)
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertEquals(2, viewModel.emptyTrash())
+        assertTrue(viewModel.trash.value.isEmpty())
+        assertEquals(0, viewModel.emptyTrash())
+
+        repo.trash += trashed("三", deletedAt = now)
+        viewModel.refresh()
+        advanceUntilIdle()
+        repo.emptyTrashError = IllegalStateException("io")
+        assertEquals(0, viewModel.emptyTrash())
+        assertEquals(listOf("三"), viewModel.trash.value.map { it.title })
+    }
+
+    @Test
+    fun trash_repositoryFailuresKeepPreviousListAndLibraryStillLoads() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("甲", 100L)))
+        repo.trash += trashed("保留", deletedAt = System.currentTimeMillis())
+        val viewModel = RecordingsViewModel(repo)
+        viewModel.refresh()
+        advanceUntilIdle()
+        assertEquals(listOf("保留"), viewModel.trash.value.map { it.title })
+
+        repo.loadTrashError = IllegalStateException("scan failed")
+        repo.items += recording("乙", 200L)
+        viewModel.refresh()
+        advanceUntilIdle()
+        assertEquals(listOf("保留"), viewModel.trash.value.map { it.title })
+        assertEquals(setOf("甲", "乙"), viewModel.recordings.value.map { it.title }.toSet())
+        assertTrue(viewModel.loaded.value)
+
+        repo.loadTrashError = null
+        repo.purgeError = IllegalStateException("purge failed")
+        viewModel.refresh()
+        advanceUntilIdle()
+        assertEquals(listOf("保留"), viewModel.trash.value.map { it.title })
     }
 }

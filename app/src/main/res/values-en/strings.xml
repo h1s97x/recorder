@@ -99,9 +99,26 @@
     <string name="files_rename_confirm">Save</string>
     <string name="files_rename_cancel">Cancel</string>
     <string name="files_delete_title">Delete recording</string>
-    <string name="files_delete_message">Delete “%1$s”? This can’t be undone.</string>
+    <string name="files_delete_message">Move “%1$s” to Recently deleted? It will be kept for 30 days.</string>
     <string name="files_delete_confirm">Delete</string>
     <string name="files_delete_cancel">Cancel</string>
+    <string name="files_trash_entry_count">Recently deleted (%1$d)</string>
+    <string name="trash_title">Recently deleted</string>
+    <string name="trash_hint">Deleted recordings stay here for 30 days and are then removed automatically. You can restore them at any time.</string>
+    <string name="trash_empty">Nothing in recently deleted</string>
+    <string name="trash_action_restore">Restore</string>
+    <string name="trash_action_delete">Delete forever</string>
+    <string name="trash_action_close">Close</string>
+    <string name="trash_action_empty">Empty all</string>
+    <string name="trash_restore_success">Restored “%1$s”</string>
+    <string name="trash_restore_failed">Restore failed</string>
+    <string name="trash_delete_failed">Couldn’t delete permanently</string>
+    <string name="trash_meta_line">Deleted %1$s · Duration %2$s · %3$s</string>
+    <string name="trash_confirm_delete_title">Delete forever</string>
+    <string name="trash_confirm_delete_message">“%1$s” will be permanently deleted. This can’t be undone.</string>
+    <string name="trash_confirm_empty_title">Empty recently deleted</string>
+    <string name="trash_confirm_empty_message">Permanently delete all %1$d recordings in recently deleted? This can’t be undone.</string>
+    <string name="trash_empty_result">Removed %1$d recordings</string>
     <string name="rename_error_blank">Name can’t be empty</string>
     <string name="rename_error_too_long">Name is too long (60 characters max)</string>
     <string name="rename_error_illegal">Name can’t contain / \\ : * ? &quot; &lt; &gt; | or similar characters</string>
@@ -194,6 +211,6 @@
     <string name="files_selection_deselect">Deselect</string>
     <string name="files_action_delete_selected">Delete selected</string>
     <string name="files_delete_multi_title">Delete selected recordings</string>
-    <string name="files_delete_multi_message">Delete the %1$d selected recordings? This can’t be undone.</string>
+    <string name="files_delete_multi_message">Move the %1$d selected recordings to Recently deleted? They will be kept for 30 days.</string>
     <string name="files_delete_multi_result">Deleted %1$d recordings</string>
 </resources>
