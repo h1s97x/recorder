@@ -2,6 +2,7 @@ package com.zenkit.recorder.data
 
 import com.zenkit.recorder.domain.recording.NameError
 import com.zenkit.recorder.domain.recording.NameValidation
+import com.zenkit.recorder.domain.recording.PendingRecording
 import com.zenkit.recorder.domain.recording.RecordingNaming
 import com.zenkit.recorder.domain.recording.RenameResult
 import kotlinx.coroutines.test.runTest
@@ -459,6 +460,94 @@ class FileRecordingStoreTest {
         assertIs<RenameResult.Success>(result)
         assertNull(WaveformSidecar.read(dir, "旧名.m4a"))
         assertEquals(listOf(0.4f, 0.9f), WaveformSidecar.read(dir, "新名.m4a"))
+    }
+
+    @Test
+    fun pendingDrafts_listsNonEmptyDraftsNewestFirstAndSkipsEmptyOrForeign() = runTest {
+        writeRecording("正常.m4a", modified = 9_000L)
+        writeRecording("录音_旧.m4a.part", bytes = 20, modified = 1_000L)
+        writeRecording("导入_新.mp3.part", bytes = 10, modified = 3_000L)
+        writeRecording("空草稿.m4a.part", bytes = 0, modified = 5_000L)
+        writeRecording("说明.txt.part", bytes = 5, modified = 6_000L)
+        File(dir, "说明2.txt").writeText("keep")
+
+        val drafts = store().pendingDrafts()
+
+        assertEquals(listOf("导入_新.mp3.part", "录音_旧.m4a.part"), drafts.map { it.tempFileName })
+        assertEquals(listOf("导入_新.mp3", "录音_旧.m4a"), drafts.map { it.targetFileName })
+        assertEquals(listOf("导入_新", "录音_旧"), drafts.map { it.title })
+        assertEquals(listOf(10L, 20L), drafts.map { it.sizeBytes })
+        assertEquals(listOf(3_000L, 1_000L), drafts.map { it.modifiedAtMillis })
+    }
+
+    @Test
+    fun pendingDrafts_missingOrEmptyDirectoryReturnsEmpty() = runTest {
+        assertTrue(FileRecordingStore(File(dir, "nope")).pendingDrafts().isEmpty())
+        assertTrue(store().pendingDrafts().isEmpty())
+    }
+
+    @Test
+    fun recoverDraft_promotesToUniqueTitleMovesWaveformAndKeepsContent() = runTest {
+        writeRecording("录音_1.m4a", bytes = 6, modified = 1_000L)
+        writeRecording("录音_1.m4a.part", bytes = 24, modified = 2_000L)
+        WaveformSidecar.write(dir, "录音_1.m4a.part", listOf(0.25f, 0.75f))
+        val draft = store().pendingDrafts().single()
+
+        val restored = assertNotNull(store { 7_500L }.recoverDraft(draft))
+
+        assertEquals("录音_1 (2)", restored.title)
+        assertEquals("录音_1 (2).m4a", restored.fileName)
+        assertEquals(7_500L, restored.durationMs)
+        assertEquals(24L, restored.sizeBytes)
+        assertFalse(File(dir, "录音_1.m4a.part").exists())
+        assertEquals(24L, File(dir, "录音_1 (2).m4a").length())
+        assertNull(WaveformSidecar.read(dir, "录音_1.m4a.part"))
+        assertEquals(listOf(0.25f, 0.75f), WaveformSidecar.read(dir, "录音_1 (2).m4a"))
+        assertTrue(File(dir, "录音_1.m4a").isFile, "existing recording stays untouched")
+        assertTrue(store().pendingDrafts().isEmpty())
+    }
+
+    @Test
+    fun recoverDraft_rejectsInvalidMissingEmptyAndForeignDrafts() = runTest {
+        val store = store()
+        assertNull(store.recoverDraft(PendingRecording("a.m4a.part", "a.m4a", "a", 10L, 1L)))
+        assertNull(store.recoverDraft(PendingRecording("../x.m4a.part", "../x.m4a", "x", 1L, 1L)))
+        writeRecording("空.m4a.part", bytes = 0)
+        assertNull(store.recoverDraft(PendingRecording("空.m4a.part", "空.m4a", "空", 0L, 1L)))
+        writeRecording("说明.txt.part", bytes = 4)
+        assertNull(store.recoverDraft(PendingRecording("说明.txt.part", "说明.txt", "说明", 4L, 1L)))
+        assertTrue(File(dir, "说明.txt.part").isFile, "foreign file must not be touched")
+    }
+
+    @Test
+    fun discardDraft_deletesTempAndWaveformButKeepsLibraryAudio() = runTest {
+        writeRecording("要清理.m4a", bytes = 8, modified = 1_000L)
+        writeRecording("要清理.m4a.part", bytes = 16, modified = 2_000L)
+        WaveformSidecar.write(dir, "要清理.m4a.part", listOf(0.1f))
+        val draft = store().pendingDrafts().single()
+
+        assertTrue(store().discardDraft(draft))
+
+        assertFalse(File(dir, "要清理.m4a.part").exists())
+        assertNull(WaveformSidecar.read(dir, "要清理.m4a.part"))
+        assertTrue(File(dir, "要清理.m4a").isFile, "library audio stays untouched")
+        assertFalse(store().discardDraft(draft), "second discard reports nothing left")
+        writeRecording("说明.txt.part", bytes = 4)
+        assertFalse(store().discardDraft(PendingRecording("说明.txt.part", "说明.txt", "说明", 4L, 1L)))
+        assertTrue(File(dir, "说明.txt.part").isFile)
+    }
+
+    @Test
+    fun createDraft_avoidsTitleReservedByPendingDraft() = runTest {
+        val timestamp = 1_700_000_000_000L
+        val base = RecordingNaming.defaultTitle(timestamp)
+        writeRecording("$base.m4a.part", bytes = 12, modified = 1_000L)
+
+        val draft = store().createDraft(timestamp)
+
+        assertEquals("$base (2)", draft.title)
+        assertEquals("$base (2).m4a", draft.fileName)
+        assertTrue(File(dir, "$base.m4a.part").isFile, "leftover draft stays available for recovery")
     }
 
     private fun assertInvalid(expected: NameError, result: RenameResult) {

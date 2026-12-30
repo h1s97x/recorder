@@ -40,6 +40,15 @@
     <string name="error_stop_failed">Couldn’t save the recording. Please try again.</string>
     <string name="error_too_short">Recording was too short and wasn’t saved.</string>
 
+    <!-- Interrupted recording recovery -->
+    <string name="recovery_title">Unfinished recording found</string>
+    <string name="recovery_message">The last recording was interrupted and %1$d temporary file(s) were kept. Restore them to your recordings or discard them?</string>
+    <string name="recovery_action_restore">Restore</string>
+    <string name="recovery_action_discard">Discard</string>
+    <string name="recovery_restored">Restored %1$d recording(s)</string>
+    <string name="recovery_restore_failed">Couldn’t restore unfinished recording; temporary file kept</string>
+    <string name="recovery_discarded">Discarded %1$d temporary file(s)</string>
+
     <!-- Files -->
     <string name="files_title">Recordings</string>
     <string name="files_count">%1$d recordings</string>

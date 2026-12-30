@@ -31,8 +31,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -53,6 +56,7 @@ import com.zenkit.recorder.recorder.RecorderScreen
 import com.zenkit.recorder.recorder.RecorderViewModel
 import com.zenkit.recorder.recorder.messageRes
 import com.zenkit.recorder.ui.FloatingCapsuleNav
+import com.zenkit.recorder.ui.PendingRecoveryDialog
 import com.zenkit.recorder.ui.rememberAudioPermissionState
 import com.zenkit.recorder.ui.theme.tonalPageBrush
 import kotlinx.coroutines.launch
@@ -94,7 +98,15 @@ fun RecorderApp(
         },
     )
     val playerState by playerViewModel.state.collectAsState()
+    val pendingDrafts by recordingsViewModel.pendingDrafts.collectAsState()
+    var pendingDialogDismissed by rememberSaveable { mutableStateOf(false) }
     val permission = rememberAudioPermissionState()
+
+    // Scan once at launch so leftover `.part` drafts from an interrupted recording are offered
+    // for recovery even when the app opens on the recorder tab.
+    LaunchedEffect(Unit) {
+        recordingsViewModel.refresh()
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -219,6 +231,21 @@ fun RecorderApp(
                 contentColor = scheme.inverseOnSurface,
                 actionColor = scheme.inversePrimary,
                 dismissActionContentColor = scheme.inverseOnSurface.copy(alpha = 0.6f),
+            )
+        }
+        if (pendingDrafts.isNotEmpty() && !pendingDialogDismissed) {
+            PendingRecoveryDialog(
+                count = pendingDrafts.size,
+                onDismiss = { pendingDialogDismissed = true },
+                onRecover = { recordingsViewModel.recoverPendingDrafts() },
+                onDiscard = { recordingsViewModel.discardPendingDrafts() },
+                onFinished = { restored, count ->
+                    when {
+                        restored && count > 0 -> showText(context.getString(R.string.recovery_restored, count))
+                        restored -> showMessage(R.string.recovery_restore_failed)
+                        else -> showText(context.getString(R.string.recovery_discarded, count))
+                    }
+                },
             )
         }
     }

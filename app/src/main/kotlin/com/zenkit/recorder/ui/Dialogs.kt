@@ -337,6 +337,97 @@ fun RenameRecordingDialog(
     }
 }
 
+/** Prompt shown at launch when an interrupted recording left a `.part` draft on disk. */
+@Composable
+fun PendingRecoveryDialog(
+    count: Int,
+    onDismiss: () -> Unit,
+    onRecover: suspend () -> Int,
+    onDiscard: suspend () -> Int,
+    onFinished: (restored: Boolean, count: Int) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    RecorderDialogCard(
+        onDismiss = onDismiss,
+        canDismiss = { !busy },
+    ) { dismiss ->
+        val runAction: (Boolean, suspend () -> Int) -> Unit = { restored, action ->
+            if (!busy) {
+                busy = true
+                scope.launch {
+                    val done = try {
+                        action()
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (_: Throwable) {
+                        0
+                    }
+                    runCatching { onFinished(restored, done) }
+                    dismiss(true)
+                }
+            }
+        }
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(scheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                RecorderIconImage(
+                    icon = RecorderIcon.INFO,
+                    modifier = Modifier.size(26.dp),
+                    tint = scheme.primary,
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = stringResource(R.string.recovery_title),
+                style = MaterialTheme.typography.titleLarge,
+                color = scheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.recovery_message, count),
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                lineHeight = 21.sp,
+            )
+            Spacer(Modifier.height(20.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                DialogPillButton(
+                    text = stringResource(R.string.recovery_action_discard),
+                    onClick = { runAction(false) { onDiscard() } },
+                    modifier = Modifier.weight(1f),
+                    containerColor = scheme.surfaceContainerHigh,
+                    contentColor = scheme.error,
+                    enabled = !busy,
+                )
+                DialogPillButton(
+                    text = stringResource(R.string.recovery_action_restore),
+                    onClick = { runAction(true) { onRecover() } },
+                    modifier = Modifier.weight(1f),
+                    containerColor = scheme.primary,
+                    contentColor = scheme.onPrimary,
+                    enabled = !busy,
+                )
+            }
+        }
+    }
+}
+
 /** Second-step confirmation before permanently deleting a recording. */
 @Composable
 fun DeleteRecordingDialog(

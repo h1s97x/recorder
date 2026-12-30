@@ -40,6 +40,15 @@
     <string name="error_stop_failed">保存录音失败，请重试</string>
     <string name="error_too_short">录音时间太短，未保存</string>
 
+    <!-- 未完成录音恢复 -->
+    <string name="recovery_title">发现未完成的录音</string>
+    <string name="recovery_message">上次录音意外中断，保留了 %1$d 个临时文件。要恢复到录音列表，还是清理掉？</string>
+    <string name="recovery_action_restore">恢复</string>
+    <string name="recovery_action_discard">清理</string>
+    <string name="recovery_restored">已恢复 %1$d 条录音</string>
+    <string name="recovery_restore_failed">恢复失败，临时文件仍保留</string>
+    <string name="recovery_discarded">已清理 %1$d 个临时文件</string>
+
     <!-- 文件列表 -->
     <string name="files_title">录音文件</string>
     <string name="files_count">共 %1$d 条录音</string>

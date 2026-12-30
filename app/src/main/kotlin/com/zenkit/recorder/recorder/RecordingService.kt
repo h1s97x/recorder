@@ -279,20 +279,13 @@ class RecordingService : Service() {
         if (currentEngine != null && !finishing) {
             runCatching { currentEngine.stop() }
             currentEngine.release()
-            // System-initiated teardown mid-recording: keep whatever was already recorded.
+            // System-initiated teardown mid-recording: keep the .part draft (plus its waveform sidecar)
+            // on disk so the next launch can offer to restore or discard it instead of publishing a
+            // possibly unfinalized file straight into the library.
             draft?.let { d ->
                 val temp = File(d.tempFilePath)
-                val target = File(d.filePath)
                 if (temp.isFile && temp.length() > 0L) {
-                    if (target.exists()) {
-                        target.delete()
-                        target.parentFile?.let { WaveformSidecar.delete(it, target.name) }
-                    }
-                    if (temp.renameTo(target)) {
-                        saveWaveform(target)
-                    } else {
-                        temp.delete()
-                    }
+                    saveWaveform(temp)
                 } else {
                     temp.delete()
                 }

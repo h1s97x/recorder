@@ -2,6 +2,7 @@ package com.zenkit.recorder.data
 
 import com.zenkit.recorder.domain.recording.NameError
 import com.zenkit.recorder.domain.recording.NameValidation
+import com.zenkit.recorder.domain.recording.PendingRecording
 import com.zenkit.recorder.domain.recording.Recording
 import com.zenkit.recorder.domain.recording.RecordingDraft
 import com.zenkit.recorder.domain.recording.RecordingNaming
@@ -89,9 +90,54 @@ class FileRecordingStore(
         deleted
     }
 
+    override suspend fun pendingDrafts(): List<PendingRecording> = withContext(Dispatchers.IO) {
+        val context = currentCoroutineContext()
+        val files = draftFiles() ?: return@withContext emptyList()
+        files.mapNotNull { file ->
+            context.ensureActive()
+            if (file.length() <= 0L) return@mapNotNull null
+            val base = file.name.removeSuffix(TEMP_SUFFIX)
+            PendingRecording(
+                tempFileName = file.name,
+                targetFileName = base,
+                title = RecordingNaming.titleFor(base),
+                sizeBytes = file.length(),
+                modifiedAtMillis = file.lastModified(),
+            )
+        }.sortedWith(compareByDescending<PendingRecording> { it.modifiedAtMillis }.thenByDescending { it.title })
+    }
+
+    override suspend fun recoverDraft(draft: PendingRecording): Recording? = withContext(Dispatchers.IO) {
+        if (!isDraftFileName(draft.tempFileName)) return@withContext null
+        val temp = File(dir, draft.tempFileName)
+        if (!temp.isFile || temp.length() <= 0L) return@withContext null
+        val base = draft.tempFileName.removeSuffix(TEMP_SUFFIX)
+        val extension = RecordingNaming.extensionFor(base)
+        val title = RecordingNaming.uniqueTitle(RecordingNaming.titleFor(base), existingTitles())
+        val target = File(dir, RecordingNaming.fileNameFor(title, extension))
+        if (target.exists() || !temp.renameTo(target)) return@withContext null
+        WaveformSidecar.rename(dir, draft.tempFileName, target.name)
+        toRecording(target)
+    }
+
+    override suspend fun discardDraft(draft: PendingRecording): Boolean = withContext(Dispatchers.IO) {
+        if (!isDraftFileName(draft.tempFileName)) return@withContext false
+        val temp = File(dir, draft.tempFileName)
+        if (!temp.isFile) return@withContext false
+        val deleted = temp.delete()
+        if (deleted) WaveformSidecar.delete(dir, draft.tempFileName)
+        deleted
+    }
+
     /** Guards delete against foreign files, temp files and path traversal outside [dir]. */
     private fun isLibraryFileName(fileName: String): Boolean =
         fileName.isNotEmpty() && File(fileName).name == fileName && RecordingNaming.isAudioFile(fileName)
+
+    private fun isDraftFileName(fileName: String): Boolean =
+        fileName.endsWith(TEMP_SUFFIX) && isLibraryFileName(fileName.removeSuffix(TEMP_SUFFIX))
+
+    private fun draftFiles(): List<File>? =
+        dir.listFiles { file -> file.isFile && isDraftFileName(file.name) }?.toList()
 
     override suspend fun importAudio(
         displayName: String?,
@@ -132,8 +178,16 @@ class FileRecordingStore(
         dir.listFiles { file -> file.isFile && RecordingNaming.isAudioFile(file.name) }
             ?.toList()
 
-    private fun existingTitles(): Set<String> =
-        recordingFiles()?.map { RecordingNaming.titleFor(it.name) }?.toSet() ?: emptySet()
+    /** Titles in use, including targets of leftover drafts so a new recording never clobbers them. */
+    private fun existingTitles(): Set<String> {
+        val files = dir.listFiles { file ->
+            file.isFile && (RecordingNaming.isAudioFile(file.name) || isDraftFileName(file.name))
+        } ?: return emptySet()
+        return files.map { file ->
+            val base = if (isDraftFileName(file.name)) file.name.removeSuffix(TEMP_SUFFIX) else file.name
+            RecordingNaming.titleFor(base)
+        }.toSet()
+    }
 
     private fun toRecording(file: File): Recording {
         val duration = runCatching { durationProbe(file) }.getOrDefault(0L).coerceAtLeast(0L)

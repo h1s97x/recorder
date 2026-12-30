@@ -4,6 +4,7 @@ import android.net.StubUri
 import android.net.Uri
 import com.zenkit.recorder.data.AudioPlayer
 import com.zenkit.recorder.domain.recording.NameError
+import com.zenkit.recorder.domain.recording.PendingRecording
 import com.zenkit.recorder.domain.recording.Recording
 import com.zenkit.recorder.domain.recording.RecordingDraft
 import com.zenkit.recorder.domain.recording.RecordingRepository
@@ -75,6 +76,42 @@ class RecordingsViewModelTest {
 
         override suspend fun importAudio(displayName: String?, open: () -> InputStream, timestampMillis: Long): Recording? =
             error("not used")
+
+        val pending = mutableListOf<PendingRecording>()
+        val recoveredDrafts = mutableListOf<PendingRecording>()
+        val discardedDrafts = mutableListOf<PendingRecording>()
+        val rejectRecover = mutableSetOf<String>()
+        var pendingError: Throwable? = null
+        var recoverError: Throwable? = null
+        var discardError: Throwable? = null
+
+        override suspend fun pendingDrafts(): List<PendingRecording> {
+            pendingError?.let { throw it }
+            return pending.sortedByDescending { it.modifiedAtMillis }
+        }
+
+        override suspend fun recoverDraft(draft: PendingRecording): Recording? {
+            recoverError?.let { throw it }
+            if (draft.tempFileName in rejectRecover) return null
+            if (!pending.remove(draft)) return null
+            recoveredDrafts += draft
+            val restored = Recording(
+                fileName = draft.targetFileName,
+                title = draft.title,
+                durationMs = 4_000L,
+                sizeBytes = draft.sizeBytes,
+                createdAtMillis = draft.modifiedAtMillis,
+                filePath = "/tmp/${draft.targetFileName}",
+            )
+            items += restored
+            return restored
+        }
+
+        override suspend fun discardDraft(draft: PendingRecording): Boolean {
+            discardError?.let { throw it }
+            discardedDrafts += draft
+            return pending.remove(draft)
+        }
     }
 
     private class FakeImporter(
@@ -1164,5 +1201,135 @@ class RecordingsViewModelTest {
         val headless = RecordingsViewModel(repo)
         headless.seekInlinePlayback(1_000L)
         assertEquals(InlinePlaybackState(), headless.inlinePlayback.value)
+    }
+
+    private fun pendingDraft(name: String, size: Long = 128L, modified: Long = 1_000L) = PendingRecording(
+        tempFileName = "$name.m4a.part",
+        targetFileName = "$name.m4a",
+        title = name,
+        sizeBytes = size,
+        modifiedAtMillis = modified,
+    )
+
+    @Test
+    fun refresh_loadsPendingDraftsNewestFirst() = runTest(dispatcher) {
+        val repo = FakeRepository(emptyList())
+        repo.pending += pendingDraft("旧", modified = 1_000L)
+        repo.pending += pendingDraft("新", modified = 5_000L)
+        val viewModel = RecordingsViewModel(repo)
+
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertEquals(listOf("新.m4a.part", "旧.m4a.part"), viewModel.pendingDrafts.value.map { it.tempFileName })
+        assertTrue(viewModel.loaded.value)
+    }
+
+    @Test
+    fun refresh_pendingFailureKeepsPreviousDraftsAndStillLoadsLibrary() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("甲", 100L)))
+        repo.pending += pendingDraft("草稿")
+        val viewModel = RecordingsViewModel(repo)
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        repo.pendingError = IllegalStateException("scan failed")
+        repo.items += recording("乙", 200L)
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertEquals(listOf("草稿.m4a.part"), viewModel.pendingDrafts.value.map { it.tempFileName })
+        assertEquals(listOf("甲", "乙"), viewModel.recordings.value.map { it.title }.sorted())
+        assertTrue(viewModel.loaded.value)
+    }
+
+    @Test
+    fun recoverPendingDrafts_restoresAllReloadsLibraryAndClearsPending() = runTest(dispatcher) {
+        val repo = FakeRepository(emptyList())
+        repo.pending += pendingDraft("草稿一", modified = 1_000L)
+        repo.pending += pendingDraft("草稿二", modified = 2_000L)
+        val viewModel = RecordingsViewModel(repo)
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        val restored = viewModel.recoverPendingDrafts()
+
+        assertEquals(2, restored)
+        assertTrue(viewModel.pendingDrafts.value.isEmpty())
+        assertEquals(listOf("草稿一", "草稿二"), viewModel.recordings.value.map { it.title }.sorted())
+        assertTrue(repo.pending.isEmpty())
+        assertTrue(viewModel.loaded.value)
+    }
+
+    @Test
+    fun recoverPendingDrafts_keepsFailedDraftsForRetry() = runTest(dispatcher) {
+        val repo = FakeRepository(emptyList())
+        repo.pending += pendingDraft("能恢复", modified = 1_000L)
+        repo.pending += pendingDraft("会失败", modified = 2_000L)
+        repo.rejectRecover += "会失败.m4a.part"
+        val viewModel = RecordingsViewModel(repo)
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        val restored = viewModel.recoverPendingDrafts()
+
+        assertEquals(1, restored)
+        assertEquals(listOf("会失败.m4a.part"), viewModel.pendingDrafts.value.map { it.tempFileName })
+        assertEquals(listOf("能恢复"), viewModel.recordings.value.map { it.title })
+    }
+
+    @Test
+    fun recoverPendingDrafts_repositoryThrowIsCountedAsFailure() = runTest(dispatcher) {
+        val repo = FakeRepository(emptyList())
+        repo.pending += pendingDraft("草稿")
+        val viewModel = RecordingsViewModel(repo)
+        viewModel.refresh()
+        advanceUntilIdle()
+        repo.recoverError = IllegalStateException("rename failed")
+
+        assertEquals(0, viewModel.recoverPendingDrafts())
+        assertEquals(listOf("草稿.m4a.part"), viewModel.pendingDrafts.value.map { it.tempFileName })
+    }
+
+    @Test
+    fun discardPendingDrafts_removesDraftsAndClearsPending() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("保留", 100L)))
+        repo.pending += pendingDraft("草稿一", modified = 1_000L)
+        repo.pending += pendingDraft("草稿二", modified = 2_000L)
+        val viewModel = RecordingsViewModel(repo)
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        val discarded = viewModel.discardPendingDrafts()
+
+        assertEquals(2, discarded)
+        assertTrue(viewModel.pendingDrafts.value.isEmpty())
+        assertEquals(listOf("草稿一.m4a.part", "草稿二.m4a.part"), repo.discardedDrafts.map { it.tempFileName }.sorted())
+        assertEquals(listOf("保留"), viewModel.recordings.value.map { it.title })
+    }
+
+    @Test
+    fun discardPendingDrafts_repositoryThrowKeepsDraftAndReturnsZero() = runTest(dispatcher) {
+        val repo = FakeRepository(emptyList())
+        repo.pending += pendingDraft("草稿")
+        val viewModel = RecordingsViewModel(repo)
+        viewModel.refresh()
+        advanceUntilIdle()
+        repo.discardError = IllegalStateException("locked")
+
+        assertEquals(0, viewModel.discardPendingDrafts())
+        assertEquals(1, viewModel.pendingDrafts.value.size)
+    }
+
+    @Test
+    fun pendingDraftActions_emptyAreNoOps() = runTest(dispatcher) {
+        val repo = FakeRepository(emptyList())
+        val viewModel = RecordingsViewModel(repo)
+
+        assertEquals(0, viewModel.recoverPendingDrafts())
+        assertEquals(0, viewModel.discardPendingDrafts())
+        assertTrue(repo.recoveredDrafts.isEmpty())
+        assertTrue(repo.discardedDrafts.isEmpty())
+        assertEquals(0, repo.loadCount)
     }
 }

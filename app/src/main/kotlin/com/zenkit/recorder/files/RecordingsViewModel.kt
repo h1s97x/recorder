@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.zenkit.recorder.data.AudioPlayer
+import com.zenkit.recorder.domain.recording.PendingRecording
 import com.zenkit.recorder.domain.recording.PlaybackMath
 import com.zenkit.recorder.domain.recording.Recording
 import com.zenkit.recorder.domain.recording.RecordingQuery
@@ -54,12 +55,16 @@ class RecordingsViewModel(
     private val _importing = MutableStateFlow(false)
     private val _exporting = MutableStateFlow(false)
     private val _inlinePlayback = MutableStateFlow(InlinePlaybackState())
+    private val _pendingDrafts = MutableStateFlow<List<PendingRecording>>(emptyList())
 
     val query: StateFlow<String> = _query.asStateFlow()
     val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
     val importing: StateFlow<Boolean> = _importing.asStateFlow()
     val exporting: StateFlow<Boolean> = _exporting.asStateFlow()
     val inlinePlayback: StateFlow<InlinePlaybackState> = _inlinePlayback.asStateFlow()
+
+    /** Unfinished `.part` drafts left by an interrupted recording, awaiting restore or cleanup. */
+    val pendingDrafts: StateFlow<List<PendingRecording>> = _pendingDrafts.asStateFlow()
 
     val totalCount: StateFlow<Int> = _recordings
         .map { it.size }
@@ -81,8 +86,63 @@ class RecordingsViewModel(
     fun refresh() {
         viewModelScope.launch {
             reloadLibrary()
+            reloadPendingDrafts()
             _loaded.value = true
         }
+    }
+
+    /** Reloads leftover `.part` drafts so the shell can prompt to restore or discard them. */
+    private suspend fun reloadPendingDrafts() {
+        try {
+            _pendingDrafts.value = repository.pendingDrafts()
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Throwable) {
+            // Keep the previous pending list; recovery is best-effort and must not break the library.
+        }
+    }
+
+    /**
+     * Promotes every pending draft into the library under a unique title. Drafts that fail stay in
+     * [pendingDrafts] so the user can retry or discard them. Returns how many were restored.
+     */
+    suspend fun recoverPendingDrafts(): Int {
+        val drafts = _pendingDrafts.value
+        if (drafts.isEmpty()) return 0
+        var recovered = 0
+        for (draft in drafts) {
+            val recording = try {
+                repository.recoverDraft(draft)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Throwable) {
+                null
+            }
+            if (recording != null) recovered++
+        }
+        reloadLibrary()
+        reloadPendingDrafts()
+        _loaded.value = true
+        return recovered
+    }
+
+    /** Deletes every pending draft's temp file. Returns how many temp files were removed. */
+    suspend fun discardPendingDrafts(): Int {
+        val drafts = _pendingDrafts.value
+        if (drafts.isEmpty()) return 0
+        var discarded = 0
+        for (draft in drafts) {
+            val removed = try {
+                repository.discardDraft(draft)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Throwable) {
+                false
+            }
+            if (removed) discarded++
+        }
+        reloadPendingDrafts()
+        return discarded
     }
 
     /** Reloads the library; a failing repository keeps the previous list instead of crashing the scope. */

@@ -20,6 +20,18 @@ sealed interface RenameResult {
     data object Failed : RenameResult
 }
 
+/**
+ * A leftover `.part` draft found in the library directory after a crash or process kill.
+ * [tempFileName] is the unfinished file on disk; [targetFileName] was the originally reserved name.
+ */
+data class PendingRecording(
+    val tempFileName: String,
+    val targetFileName: String,
+    val title: String,
+    val sizeBytes: Long,
+    val modifiedAtMillis: Long,
+)
+
 /** Storage abstraction for recordings; implemented by a file-backed store and fakes in tests. */
 interface RecordingRepository {
     /** All saved recordings, newest first. */
@@ -38,4 +50,16 @@ interface RecordingRepository {
      * Returns null when the copy failed or produced an empty file.
      */
     suspend fun importAudio(displayName: String?, open: () -> InputStream, timestampMillis: Long): Recording?
+
+    /** Unfinished `.part` drafts left behind by an interrupted recording or import; newest first. */
+    suspend fun pendingDrafts(): List<PendingRecording> = emptyList()
+
+    /**
+     * Promotes [draft] into the library under a unique title, carrying its waveform sidecar along.
+     * Returns null when the temp file is missing, empty or cannot be moved; the temp stays untouched.
+     */
+    suspend fun recoverDraft(draft: PendingRecording): Recording? = null
+
+    /** Deletes the temp file (and its sidecars) of [draft]; true when the temp file was removed. */
+    suspend fun discardDraft(draft: PendingRecording): Boolean = false
 }
