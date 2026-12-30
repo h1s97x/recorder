@@ -136,6 +136,18 @@
 - [x] `:app:testDebugUnitTest`（285 项通过，新增 7 项，0 失败 / 跳过）、`:app:assembleDebug`、`:app:ktlintCheck` 通过；`verifyReleaseMetadata` 输出 `Release metadata OK: 0.0.1 (1), 97 zh/en strings in sync, fastlane metadata for zh-CN/en-US present, CHANGELOG sections present`；debug APK 11,533,057 字节
 - [ ] 真机 / 模拟器验证：点击与拖动波形的手势与触控手感、拖动时目标时间与高亮、松手后继续播放与定位听感、与列表纵向滚动的手势冲突（见 `TODO.md` 尚未覆盖清单）
 
+## P5.12 — 录制可靠性、标记裁剪与剩余存储（[Unreleased]，0.0.2）
+
+- [x] 音频焦点丢失自动暂停提示：`RecorderUiState.pausedByFocusLoss`，焦点丢失自动暂停时录音页提示与通知副标题说明原因；焦点恢复后仍需用户手动点「继续」，手动继续 / 重新开始 / 结束保存时清除标记
+- [x] 进程中断保留临时录音：服务被销毁不再直接提交半截文件，保留 `.m4a.part` 与 `.wave`；`RecordingRepository` 新增 `pendingDrafts` / `recoverDraft` / `discardDraft`，启动扫描后弹出恢复 / 清理弹层，结果经提示条反馈，恢复失败保留临时文件；新录音选名避开草稿标题
+- [x] 录制中标记（书签）：`RecordingMarkers` + `MarkerSidecar`（`.marks` CSV 毫秒）；`RecordingService` 支持 `ACTION_MARK` 并随保存 / 草稿写入；播放页波形标记刻度与可横向滚动胶囊、点击跳转；重命名 / 删除 / 草稿恢复与清理同步处理 `.marks`
+- [x] 按选区裁剪另存：`TrimMath` + `AndroidAudioTrimmer`（`MediaExtractor` + `MediaMuxer`，仅 M4A）+ `FileRecordingStore.trim`（`.part` 写入「原名 (剪辑)」新文件，保留原文件，波形切片、标记平移去重）；播放页裁剪弹层（`RangeSlider` 选区、波形高亮、开始 / 结束 / 保留时长、错误提示）
+- [x] 剩余存储提示：`StorageAdvisory` + `AppContainer.usableStorageBytes()`（`StatFs`），录音页说明卡片显示「可用存储」，空闲与保存后刷新，低于 500 MB 醒目提示
+- [x] 草稿标题占用修复与 `Waveform.sliceRange` 结束下标 `ceil` 取整
+- [x] `:app:testDebugUnitTest`（355 项通过，新增 70 项，0 失败 / 跳过）、`:app:assembleDebug`、`:app:ktlintCheck` 通过（版本号 0.0.1 → 0.0.2，单独原子提交）
+- [ ] 真机 / 模拟器验证：焦点丢失自动暂停提示、未完成录音恢复 / 清理弹层、录制中标记与播放页跳转、裁剪选区与输出文件、剩余存储提示与低空间警示（见 `TODO.md` 尚未覆盖清单与 `docs/MANUAL_ACCEPTANCE.md` 第 13–17 节）
+- [ ] 本轮 P1 余项未做：独立设置页（时长 / 格式设置）、播放页波形横向滚动
+
 ## P5 — Release
 
 - [x] JVM 单元测试全部通过（93 项：领域层 56、`FileRecordingStore` 13、`RecordingsViewModel` 6、`PlayerViewModel` 18）
