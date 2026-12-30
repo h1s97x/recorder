@@ -33,4 +33,10 @@ object PlaybackMath {
         if (durationMs <= 0L) return 0L
         return (progress.coerceIn(0f, 1f) * durationMs.toFloat()).toLong().coerceIn(0L, durationMs)
     }
+
+    /** Maps a horizontal touch offset [x] inside a track [width] wide to a 0..1 progress fraction. */
+    fun progressForX(x: Float, width: Float): Float {
+        if (width <= 0f || width.isNaN() || x.isNaN()) return 0f
+        return (x / width).coerceIn(0f, 1f)
+    }
 }

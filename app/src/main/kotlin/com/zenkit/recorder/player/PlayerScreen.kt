@@ -197,6 +197,16 @@ fun PlayerScreen(
                             .fillMaxWidth()
                             .height(56.dp),
                         contentDescription = stringResource(R.string.files_action_waveform),
+                        onScrub = { dragProgress = it },
+                        onSeek = if (duration > 0L) {
+                            { target ->
+                                dragProgress = null
+                                haptics.tick()
+                                viewModel.seekTo(PlaybackMath.positionForProgress(target, duration))
+                            }
+                        } else {
+                            null
+                        },
                     )
                     Spacer(Modifier.height(14.dp))
                     Slider(

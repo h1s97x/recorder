@@ -6,6 +6,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -14,12 +17,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
+import com.zenkit.recorder.domain.recording.PlaybackMath
 import com.zenkit.recorder.domain.recording.Waveform
 import com.zenkit.recorder.ui.theme.RecorderPillShape
 
@@ -27,6 +33,10 @@ import com.zenkit.recorder.ui.theme.RecorderPillShape
  * Replay waveform: one bar per bucket, bars before [progress] highlighted in the primary colour.
  * [levels] is downsampled to [Waveform.DEFAULT_CAPACITY] bars; an empty list renders a
  * deterministic placeholder pattern so the layout never collapses.
+ *
+ * When [onSeek] is set the waveform is an interactive scrubber: pressing or dragging reports the
+ * target progress through [onScrub] (so callers can preview the target time) and releasing commits
+ * the final position through [onSeek]. Both callbacks receive a 0..1 fraction of the track width.
  */
 @Composable
 fun PlaybackWaveform(
@@ -34,6 +44,8 @@ fun PlaybackWaveform(
     progress: Float,
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
+    onScrub: ((Float) -> Unit)? = null,
+    onSeek: ((Float) -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val slots = Waveform.DEFAULT_CAPACITY
@@ -42,10 +54,32 @@ fun PlaybackWaveform(
     }
     val played = (progress.coerceIn(0f, 1f) * bars.size).toInt().coerceIn(0, bars.size)
     val label = contentDescription
+    val currentOnScrub by rememberUpdatedState(onScrub)
+    val currentOnSeek by rememberUpdatedState(onSeek)
+    val seekable = onSeek != null
+    val scrubModifier = if (seekable) {
+        Modifier.pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                var target = PlaybackMath.progressForX(down.position.x, size.width.toFloat())
+                currentOnScrub?.invoke(target)
+                drag(down.id) { change ->
+                    target = PlaybackMath.progressForX(change.position.x, size.width.toFloat())
+                    currentOnScrub?.invoke(target)
+                    change.consume()
+                }
+                currentOnSeek?.invoke(target)
+            }
+        }
+    } else {
+        Modifier
+    }
     Row(
-        modifier = modifier.clearAndSetSemantics {
-            if (label != null) this.contentDescription = label
-        },
+        modifier = modifier
+            .then(scrubModifier)
+            .clearAndSetSemantics {
+                if (label != null) this.contentDescription = label
+            },
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

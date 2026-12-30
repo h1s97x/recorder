@@ -273,6 +273,24 @@ class PlayerViewModelTest {
     }
 
     @Test
+    fun seekTo_whilePlayingContinuesFromNewPosition() = runTest(dispatcher) {
+        val fake = FakeAudioPlayer().apply { duration = 10_000L }
+        val viewModel = PlayerViewModel(FakeRepository(recording), fake)
+        viewModel.open(recording)
+        assertTrue(viewModel.state.value.isPlaying)
+
+        viewModel.seekTo(6_000L)
+
+        val state = viewModel.state.value
+        assertTrue(state.isPlaying)
+        assertFalse(state.completed)
+        assertEquals(6_000L, state.positionMs)
+        assertEquals(6_000L, fake.position)
+        assertTrue(fake.playing)
+        viewModel.close()
+    }
+
+    @Test
     fun cycleSpeed_rotatesAndUpdatesPlayerRate() = runTest(dispatcher) {
         val fake = FakeAudioPlayer()
         val viewModel = PlayerViewModel(FakeRepository(recording), fake)

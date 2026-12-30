@@ -144,4 +144,16 @@ class PlaybackTest {
         assertEquals(hour, PlaybackMath.positionForProgress(1f, hour))
         assertEquals(1L, PlaybackMath.positionForProgress(0.5f, 3L))
     }
+
+    @Test
+    fun progressForX_mapsTouchOffsetToClampedFraction() {
+        assertEquals(0.5f, PlaybackMath.progressForX(50f, 100f))
+        assertEquals(0f, PlaybackMath.progressForX(-20f, 100f))
+        assertEquals(1f, PlaybackMath.progressForX(150f, 100f))
+        assertEquals(0f, PlaybackMath.progressForX(50f, 0f))
+        assertEquals(0f, PlaybackMath.progressForX(50f, -10f))
+        assertEquals(0f, PlaybackMath.progressForX(Float.NaN, 100f))
+        assertEquals(0f, PlaybackMath.progressForX(50f, Float.NaN))
+        assertEquals(1f, PlaybackMath.progressForX(Float.POSITIVE_INFINITY, 100f))
+    }
 }
