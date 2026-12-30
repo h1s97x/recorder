@@ -37,6 +37,14 @@ data class InlinePlaybackState(
     val waveform: List<Float> = emptyList(),
 )
 
+/** Multi-select state for batch actions in the recording list. */
+data class LibrarySelectionState(
+    val active: Boolean = false,
+    val selected: Set<String> = emptySet(),
+) {
+    val count: Int get() = selected.size
+}
+
 /**
  * Recording library: loading, search, rename, delete, importing, exporting and inline playback
  * (direct play/pause inside the file list without opening the player screen or another app).
@@ -56,12 +64,14 @@ class RecordingsViewModel(
     private val _exporting = MutableStateFlow(false)
     private val _inlinePlayback = MutableStateFlow(InlinePlaybackState())
     private val _pendingDrafts = MutableStateFlow<List<PendingRecording>>(emptyList())
+    private val _selection = MutableStateFlow(LibrarySelectionState())
 
     val query: StateFlow<String> = _query.asStateFlow()
     val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
     val importing: StateFlow<Boolean> = _importing.asStateFlow()
     val exporting: StateFlow<Boolean> = _exporting.asStateFlow()
     val inlinePlayback: StateFlow<InlinePlaybackState> = _inlinePlayback.asStateFlow()
+    val selection: StateFlow<LibrarySelectionState> = _selection.asStateFlow()
 
     /** Unfinished `.part` drafts left by an interrupted recording, awaiting restore or cleanup. */
     val pendingDrafts: StateFlow<List<PendingRecording>> = _pendingDrafts.asStateFlow()
@@ -159,6 +169,14 @@ class RecordingsViewModel(
         if (active != null && _recordings.value.none { it.fileName == active }) {
             stopInlinePlayback()
         }
+        val currentSelection = _selection.value
+        if (currentSelection.active) {
+            val existing = _recordings.value.mapTo(HashSet()) { it.fileName }
+            val kept = currentSelection.selected.filterTo(HashSet()) { it in existing }
+            if (kept != currentSelection.selected) {
+                _selection.update { it.copy(selected = kept) }
+            }
+        }
     }
 
     /** Finds a loaded recording by file name, bypassing the current search filter. */
@@ -191,6 +209,7 @@ class RecordingsViewModel(
         }
         if (result is RenameResult.Success) {
             stopInlineIfActive(fileName)
+            _selection.update { it.copy(selected = it.selected - fileName) }
             refresh()
         }
         return result
@@ -206,8 +225,77 @@ class RecordingsViewModel(
         }
         if (deleted) {
             stopInlineIfActive(fileName)
+            _selection.update { it.copy(selected = it.selected - fileName) }
             refresh()
         }
+        return deleted
+    }
+
+    /** Enters multi-select mode, optionally pre-selecting [fileName] (long-press entry). */
+    fun startSelection(fileName: String? = null) {
+        stopInlinePlayback()
+        val initial = fileName?.takeIf { recordingByFileName(it) != null }?.let { setOf(it) } ?: emptySet()
+        _selection.value = LibrarySelectionState(active = true, selected = initial)
+    }
+
+    /** Toggles [fileName] inside an active selection; ignored when selection mode is off or stale. */
+    fun toggleSelection(fileName: String) {
+        if (!_selection.value.active) return
+        if (recordingByFileName(fileName) == null) return
+        _selection.update { state ->
+            if (!state.active) {
+                state
+            } else {
+                val updated = if (fileName in state.selected) state.selected - fileName else state.selected + fileName
+                state.copy(selected = updated)
+            }
+        }
+    }
+
+    /** Selects every visible recording (respecting the search filter); clears when all visible are selected. */
+    fun toggleSelectAll() {
+        val state = _selection.value
+        if (!state.active) return
+        val visible = RecordingQuery.filter(_recordings.value, _query.value).map { it.fileName }.toSet()
+        val updated = if (visible.isNotEmpty() && state.selected.containsAll(visible)) {
+            state.selected - visible
+        } else {
+            state.selected + visible
+        }
+        _selection.update { it.copy(selected = updated) }
+    }
+
+    /** Leaves multi-select mode and clears the selected set. */
+    fun exitSelection() {
+        if (_selection.value != LibrarySelectionState()) {
+            _selection.value = LibrarySelectionState()
+        }
+    }
+
+    /** Deletes every selected recording, then exits selection mode. Returns how many were removed. */
+    suspend fun deleteSelected(): Int {
+        val targets = _selection.value.selected.toList()
+        if (targets.isEmpty()) {
+            exitSelection()
+            return 0
+        }
+        var deleted = 0
+        for (fileName in targets) {
+            val removed = try {
+                repository.delete(fileName)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Throwable) {
+                false
+            }
+            if (removed) {
+                deleted++
+                stopInlineIfActive(fileName)
+            }
+        }
+        reloadLibrary()
+        _loaded.value = true
+        _selection.value = LibrarySelectionState()
         return deleted
     }
 

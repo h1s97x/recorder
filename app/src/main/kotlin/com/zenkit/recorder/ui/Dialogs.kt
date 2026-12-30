@@ -711,3 +711,89 @@ fun DeleteRecordingDialog(
         }
     }
 }
+
+/** Second-step confirmation before permanently deleting the selected recordings. */
+@Composable
+fun DeleteSelectedDialog(
+    count: Int,
+    onDismiss: () -> Unit,
+    onConfirm: suspend () -> Boolean,
+) {
+    val scheme = MaterialTheme.colorScheme
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    RecorderDialogCard(
+        onDismiss = onDismiss,
+        canDismiss = { !busy },
+    ) { dismiss ->
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(scheme.errorContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                RecorderIconImage(
+                    icon = RecorderIcon.DELETE,
+                    modifier = Modifier.size(26.dp),
+                    tint = scheme.error,
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = stringResource(R.string.files_delete_multi_title),
+                style = MaterialTheme.typography.titleLarge,
+                color = scheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.files_delete_multi_message, count),
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                lineHeight = 21.sp,
+            )
+            Spacer(Modifier.height(20.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                DialogPillButton(
+                    text = stringResource(R.string.files_delete_cancel),
+                    onClick = { dismiss(false) },
+                    modifier = Modifier.weight(1f),
+                    containerColor = scheme.surfaceContainerHigh,
+                    contentColor = scheme.onSurface,
+                    enabled = !busy,
+                )
+                DialogPillButton(
+                    text = stringResource(R.string.files_delete_confirm),
+                    onClick = {
+                        busy = true
+                        scope.launch {
+                            try {
+                                onConfirm()
+                            } catch (cancel: CancellationException) {
+                                throw cancel
+                            } catch (_: Throwable) {
+                                // Close anyway; the caller already reported the failure.
+                            }
+                            // busy stays true until the dialog is gone, preventing a double delete tap.
+                            dismiss(true)
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    containerColor = scheme.error,
+                    contentColor = scheme.onError,
+                    enabled = !busy,
+                )
+            }
+        }
+    }
+}

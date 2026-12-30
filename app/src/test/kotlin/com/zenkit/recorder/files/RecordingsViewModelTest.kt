@@ -51,6 +51,7 @@ class RecordingsViewModelTest {
             }
         }
         var deleteResult: Boolean? = null
+        val rejectDelete = mutableSetOf<String>()
         var loadError: Throwable? = null
         var renameError: Throwable? = null
         var deleteError: Throwable? = null
@@ -70,6 +71,7 @@ class RecordingsViewModelTest {
 
         override suspend fun delete(fileName: String): Boolean {
             deleteError?.let { throw it }
+            if (fileName in rejectDelete) return false
             deleteResult?.let { return it }
             return items.removeAll { it.fileName == fileName }
         }
@@ -1333,5 +1335,185 @@ class RecordingsViewModelTest {
         assertTrue(repo.recoveredDrafts.isEmpty())
         assertTrue(repo.discardedDrafts.isEmpty())
         assertEquals(0, repo.loadCount)
+    }
+
+    @Test
+    fun startSelection_withFileName_preSelectsAndStopsInlinePlayback() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("一", 100L), recording("二", 200L)))
+        val player = FakePlayer()
+        val viewModel = RecordingsViewModel(repo, player = player)
+        viewModel.refresh()
+        advanceUntilIdle()
+        viewModel.toggleInlinePlayback(viewModel.recordings.value.first())
+        runCurrent()
+        assertTrue(viewModel.inlinePlayback.value.isPlaying)
+
+        viewModel.startSelection("一.m4a")
+
+        val selection = viewModel.selection.value
+        assertTrue(selection.active)
+        assertEquals(setOf("一.m4a"), selection.selected)
+        assertEquals(1, selection.count)
+        assertEquals(InlinePlaybackState(), viewModel.inlinePlayback.value)
+    }
+
+    @Test
+    fun startSelection_withoutFileName_startsEmptyAndUnknownNameIsIgnored() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("一", 100L)))
+        val viewModel = RecordingsViewModel(repo)
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        viewModel.startSelection()
+        assertTrue(viewModel.selection.value.active)
+        assertTrue(viewModel.selection.value.selected.isEmpty())
+
+        viewModel.startSelection("不存在.m4a")
+        assertTrue(viewModel.selection.value.active)
+        assertTrue(viewModel.selection.value.selected.isEmpty())
+    }
+
+    @Test
+    fun toggleSelection_addsAndRemovesOnlyWhileActive() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("一", 100L), recording("二", 200L)))
+        val viewModel = RecordingsViewModel(repo)
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        viewModel.toggleSelection("一.m4a")
+        assertFalse(viewModel.selection.value.active)
+
+        viewModel.startSelection()
+        viewModel.toggleSelection("一.m4a")
+        assertEquals(setOf("一.m4a"), viewModel.selection.value.selected)
+        viewModel.toggleSelection("二.m4a")
+        assertEquals(setOf("一.m4a", "二.m4a"), viewModel.selection.value.selected)
+        viewModel.toggleSelection("一.m4a")
+        assertEquals(setOf("二.m4a"), viewModel.selection.value.selected)
+        viewModel.toggleSelection("不存在.m4a")
+        assertEquals(setOf("二.m4a"), viewModel.selection.value.selected)
+    }
+
+    @Test
+    fun toggleSelectAll_respectsSearchFilterAndClearsVisible() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("会议一", 100L), recording("会议二", 200L), recording("备忘", 300L)))
+        val viewModel = RecordingsViewModel(repo)
+        viewModel.refresh()
+        advanceUntilIdle()
+        viewModel.setQuery("会议")
+        viewModel.startSelection()
+
+        viewModel.toggleSelectAll()
+        assertEquals(setOf("会议一.m4a", "会议二.m4a"), viewModel.selection.value.selected)
+
+        viewModel.toggleSelectAll()
+        assertTrue(viewModel.selection.value.selected.isEmpty())
+
+        viewModel.setQuery("")
+        viewModel.toggleSelectAll()
+        assertEquals(setOf("会议一.m4a", "会议二.m4a", "备忘.m4a"), viewModel.selection.value.selected)
+    }
+
+    @Test
+    fun toggleSelectAll_ignoredWhenSelectionInactive() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("一", 100L)))
+        val viewModel = RecordingsViewModel(repo)
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        viewModel.toggleSelectAll()
+
+        assertTrue(viewModel.selection.value.selected.isEmpty())
+    }
+
+    @Test
+    fun deleteSelected_deletesOnlySelectedRefreshesAndExitsSelection() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("一", 100L), recording("二", 200L), recording("三", 300L)))
+        val viewModel = RecordingsViewModel(repo)
+        viewModel.refresh()
+        advanceUntilIdle()
+        viewModel.startSelection("一.m4a")
+        viewModel.toggleSelection("三.m4a")
+
+        val deleted = viewModel.deleteSelected()
+        advanceUntilIdle()
+
+        assertEquals(2, deleted)
+        assertEquals(listOf("二"), viewModel.recordings.value.map { it.title })
+        assertEquals(LibrarySelectionState(), viewModel.selection.value)
+        assertEquals(listOf("二.m4a"), repo.items.map { it.fileName })
+    }
+
+    @Test
+    fun deleteSelected_countsFailuresInsteadOfCrashing() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("一", 100L), recording("二", 200L), recording("三", 300L)))
+        repo.rejectDelete += "二.m4a"
+        val viewModel = RecordingsViewModel(repo)
+        viewModel.refresh()
+        advanceUntilIdle()
+        viewModel.startSelection()
+        viewModel.toggleSelectAll()
+
+        val deleted = viewModel.deleteSelected()
+        advanceUntilIdle()
+
+        assertEquals(2, deleted)
+        assertEquals(LibrarySelectionState(), viewModel.selection.value)
+        assertEquals(listOf("二.m4a"), repo.items.map { it.fileName })
+    }
+
+    @Test
+    fun deleteSelected_repositoryErrorCountsAsFailure() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("一", 100L)))
+        val viewModel = RecordingsViewModel(repo)
+        viewModel.refresh()
+        advanceUntilIdle()
+        viewModel.startSelection("一.m4a")
+        repo.deleteError = IllegalStateException("io")
+
+        val deleted = viewModel.deleteSelected()
+        advanceUntilIdle()
+
+        assertEquals(0, deleted)
+        assertEquals(listOf("一"), viewModel.recordings.value.map { it.title })
+        assertEquals(LibrarySelectionState(), viewModel.selection.value)
+    }
+
+    @Test
+    fun deleteSelected_emptySelectionJustExits() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("一", 100L)))
+        val viewModel = RecordingsViewModel(repo)
+        viewModel.refresh()
+        advanceUntilIdle()
+        viewModel.startSelection()
+
+        val deleted = viewModel.deleteSelected()
+        advanceUntilIdle()
+
+        assertEquals(0, deleted)
+        assertEquals(listOf("一"), viewModel.recordings.value.map { it.title })
+        assertEquals(LibrarySelectionState(), viewModel.selection.value)
+    }
+
+    @Test
+    fun selection_isPrunedWhenFilesDisappearAndClearedOnRename() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("一", 100L), recording("二", 200L)))
+        val viewModel = RecordingsViewModel(repo)
+        viewModel.refresh()
+        advanceUntilIdle()
+        viewModel.startSelection("一.m4a")
+        viewModel.toggleSelection("二.m4a")
+
+        assertIs<RenameResult.Success>(viewModel.rename("一.m4a", "新名"))
+        advanceUntilIdle()
+        assertEquals(setOf("二.m4a"), viewModel.selection.value.selected)
+
+        repo.items.removeAll { it.fileName == "二.m4a" }
+        viewModel.refresh()
+        advanceUntilIdle()
+        assertTrue(viewModel.selection.value.selected.isEmpty())
+
+        viewModel.exitSelection()
+        assertEquals(LibrarySelectionState(), viewModel.selection.value)
     }
 }

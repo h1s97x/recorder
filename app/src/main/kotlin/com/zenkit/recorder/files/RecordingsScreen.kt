@@ -16,10 +16,13 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -83,6 +86,7 @@ import com.zenkit.recorder.domain.recording.PlaybackMath
 import com.zenkit.recorder.domain.recording.Recording
 import com.zenkit.recorder.domain.recording.RecordingFormatter
 import com.zenkit.recorder.ui.DeleteRecordingDialog
+import com.zenkit.recorder.ui.DeleteSelectedDialog
 import com.zenkit.recorder.ui.PlaybackWaveform
 import com.zenkit.recorder.ui.RecorderIcon
 import com.zenkit.recorder.ui.RecorderIconButton
@@ -115,10 +119,12 @@ fun RecordingsScreen(
     val importing by viewModel.importing.collectAsState()
     val exporting by viewModel.exporting.collectAsState()
     val inlinePlayback by viewModel.inlinePlayback.collectAsState()
+    val selection by viewModel.selection.collectAsState()
     // Dialog / export targets are stored by file name so they survive rotation and process recreation.
     var renameTargetName by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteTargetName by rememberSaveable { mutableStateOf<String?>(null) }
     var exportTargetName by rememberSaveable { mutableStateOf<String?>(null) }
+    var deleteSelectionOpen by rememberSaveable { mutableStateOf(false) }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -177,46 +183,98 @@ fun RecordingsScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = stringResource(R.string.files_title),
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.headlineLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (importing) {
-                Box(
-                    modifier = Modifier.size(48.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        strokeWidth = 2.dp,
-                    )
-                }
-            } else {
+            if (selection.active) {
                 RecorderIconButton(
-                    icon = RecorderIcon.IMPORT,
-                    contentDescription = stringResource(R.string.files_action_import),
-                    onClick = { importLauncher.launch(arrayOf("audio/*")) },
+                    icon = RecorderIcon.BACK,
+                    contentDescription = stringResource(R.string.files_selection_exit),
+                    onClick = { viewModel.exitSelection() },
                     size = 40.dp,
                     iconSize = 20.dp,
                     containerColor = MaterialTheme.colorScheme.surface,
                     contentColor = MaterialTheme.colorScheme.onSurface,
                 )
-            }
-            AnimatedVisibility(
-                visible = total > 0,
-                enter = fadeIn(tween(220)) + scaleIn(
-                    initialScale = 0.8f,
-                    animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
-                ),
-                exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.8f),
-            ) {
                 Spacer(Modifier.width(8.dp))
-                CountPill(count = if (query.isBlank()) total else recordings.size, searching = query.isNotBlank())
+                Text(
+                    text = stringResource(R.string.files_selection_count, selection.count),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val allVisibleSelected = recordings.isNotEmpty() && recordings.all { it.fileName in selection.selected }
+                if (recordings.isNotEmpty()) {
+                    CompactActionPill(
+                        text = stringResource(
+                            if (allVisibleSelected) R.string.files_selection_clear_all else R.string.files_selection_select_all,
+                        ),
+                        onClick = { viewModel.toggleSelectAll() },
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
+                val canDelete = selection.count > 0
+                RecorderIconButton(
+                    icon = RecorderIcon.DELETE,
+                    contentDescription = stringResource(R.string.files_action_delete_selected),
+                    onClick = { if (canDelete) deleteSelectionOpen = true },
+                    size = 40.dp,
+                    iconSize = 20.dp,
+                    containerColor = if (canDelete) {
+                        MaterialTheme.colorScheme.errorContainer
+                    } else {
+                        MaterialTheme.colorScheme.surface
+                    },
+                    contentColor = if (canDelete) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline,
+                )
+            } else {
+                Text(
+                    text = stringResource(R.string.files_title),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (total > 0) {
+                    CompactActionPill(
+                        text = stringResource(R.string.files_action_select),
+                        onClick = { viewModel.startSelection() },
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
+                if (importing) {
+                    Box(
+                        modifier = Modifier.size(48.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            strokeWidth = 2.dp,
+                        )
+                    }
+                } else {
+                    RecorderIconButton(
+                        icon = RecorderIcon.IMPORT,
+                        contentDescription = stringResource(R.string.files_action_import),
+                        onClick = { importLauncher.launch(arrayOf("audio/*")) },
+                        size = 40.dp,
+                        iconSize = 20.dp,
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                AnimatedVisibility(
+                    visible = total > 0,
+                    enter = fadeIn(tween(220)) + scaleIn(
+                        initialScale = 0.8f,
+                        animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
+                    ),
+                    exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.8f),
+                ) {
+                    Spacer(Modifier.width(8.dp))
+                    CountPill(count = if (query.isBlank()) total else recordings.size, searching = query.isNotBlank())
+                }
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -257,12 +315,20 @@ fun RecordingsScreen(
                         itemsIndexed(recordings, key = { _, recording -> recording.fileName }) { index, recording ->
                             RecordingCard(
                                 recording = recording,
-                                playback = inlinePlayback.takeIf { it.fileName == recording.fileName },
+                                playback = inlinePlayback.takeIf { !selection.active && it.fileName == recording.fileName },
+                                selectionMode = selection.active,
+                                selected = recording.fileName in selection.selected,
+                                onToggleSelect = { viewModel.toggleSelection(recording.fileName) },
+                                onLongPress = { viewModel.startSelection(recording.fileName) },
                                 onTogglePlay = { viewModel.toggleInlinePlayback(recording) },
                                 onSeek = { positionMs -> viewModel.seekInlinePlayback(positionMs) },
                                 onClick = {
-                                    viewModel.stopInlinePlayback()
-                                    onOpenPlayer(recording)
+                                    if (selection.active) {
+                                        viewModel.toggleSelection(recording.fileName)
+                                    } else {
+                                        viewModel.stopInlinePlayback()
+                                        onOpenPlayer(recording)
+                                    }
                                 },
                                 onRename = { renameTargetName = recording.fileName },
                                 onExport = {
@@ -277,12 +343,14 @@ fun RecordingsScreen(
                                 modifier = Modifier.animateItem(),
                             )
                         }
-                        item(key = "export_all") {
-                            ExportAllButton(
-                                exporting = exporting,
-                                onClick = { exportAllLauncher.launch(null) },
-                                modifier = Modifier.animateItem(),
-                            )
+                        if (!selection.active) {
+                            item(key = "export_all") {
+                                ExportAllButton(
+                                    exporting = exporting,
+                                    onClick = { exportAllLauncher.launch(null) },
+                                    modifier = Modifier.animateItem(),
+                                )
+                            }
                         }
                     }
                 }
@@ -311,6 +379,43 @@ fun RecordingsScreen(
                 },
             )
         }
+    }
+    if (deleteSelectionOpen && selection.active) {
+        DeleteSelectedDialog(
+            count = selection.count,
+            onDismiss = { deleteSelectionOpen = false },
+            onConfirm = {
+                val deleted = viewModel.deleteSelected()
+                deleteSelectionOpen = false
+                if (deleted > 0) {
+                    onMessageText(context.getString(R.string.files_delete_multi_result, deleted))
+                } else {
+                    onMessage(R.string.delete_failed)
+                }
+                deleted > 0
+            },
+        )
+    }
+}
+
+@Composable
+private fun CompactActionPill(text: String, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        shape = RecorderPillShape,
+        color = scheme.surface,
+        contentColor = scheme.onSurface,
+        border = subtleCardBorder(alpha = 0.6f),
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = 14.dp, vertical = 9.dp),
+            style = MaterialTheme.typography.labelLarge,
+            color = scheme.onSurface,
+            maxLines = 1,
+        )
     }
 }
 
@@ -417,10 +522,15 @@ private fun SearchBar(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RecordingCard(
     recording: Recording,
     playback: InlinePlaybackState?,
+    selectionMode: Boolean,
+    selected: Boolean,
+    onToggleSelect: () -> Unit,
+    onLongPress: () -> Unit,
     onTogglePlay: () -> Unit,
     onSeek: (Long) -> Unit,
     onClick: () -> Unit,
@@ -437,7 +547,11 @@ private fun RecordingCard(
     var menuOpen by remember { mutableStateOf(false) }
     val errorColor = scheme.error
     val openPlayerLabel = stringResource(R.string.files_open_player)
-    val isActive = playback != null
+    val selectLabel = stringResource(
+        if (selected) R.string.files_selection_deselect else R.string.files_selection_select,
+    )
+    val clickLabel = if (selectionMode) selectLabel else openPlayerLabel
+    val isActive = playback != null && !selectionMode
     val isPlaying = playback?.isPlaying == true
     val playLabel = stringResource(
         when {
@@ -478,14 +592,22 @@ private fun RecordingCard(
                 alpha = entranceAlpha
                 translationY = entranceOffset.dp.toPx()
             },
+        border = if (selectionMode && selected) BorderStroke(1.5.dp, scheme.primary) else subtleCardBorder(),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(
+                .combinedClickable(
                     interactionSource = interaction,
                     indication = LocalIndication.current,
-                    onClickLabel = openPlayerLabel,
+                    onClickLabel = clickLabel,
+                    onLongClickLabel = stringResource(R.string.files_action_select),
+                    onLongClick = {
+                        if (!selectionMode) {
+                            haptics.confirm()
+                            onLongPress()
+                        }
+                    },
                     onClick = {
                         haptics.tick()
                         onClick()
@@ -494,27 +616,64 @@ private fun RecordingCard(
                 .padding(start = 14.dp, top = 14.dp, bottom = if (isActive) 8.dp else 14.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(if (isActive) scheme.primary else scheme.primaryContainer)
-                    .semantics { contentDescription = playLabel }
-                    .clickable(
-                        role = Role.Button,
-                        onClickLabel = playLabel,
-                        onClick = {
-                            haptics.tick()
-                            onTogglePlay()
-                        },
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                RecorderIconImage(
-                    icon = playIcon,
-                    modifier = Modifier.size(20.dp),
-                    tint = if (isActive) scheme.onPrimary else scheme.primary,
-                )
+            if (selectionMode) {
+                Box(
+                    modifier = Modifier.size(48.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(if (selected) scheme.primary else scheme.surfaceContainerHigh)
+                            .border(
+                                width = 1.5.dp,
+                                color = if (selected) scheme.primary else scheme.outlineVariant,
+                                shape = CircleShape,
+                            )
+                            .semantics { contentDescription = selectLabel }
+                            .clickable(
+                                role = Role.Checkbox,
+                                onClickLabel = selectLabel,
+                                onClick = {
+                                    haptics.tick()
+                                    onToggleSelect()
+                                },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (selected) {
+                            RecorderIconImage(
+                                icon = RecorderIcon.CHECK,
+                                modifier = Modifier.size(16.dp),
+                                tint = scheme.onPrimary,
+                            )
+                        }
+                    }
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(if (isActive) scheme.primary else scheme.primaryContainer)
+                        .semantics { contentDescription = playLabel }
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = playLabel,
+                            onClick = {
+                                haptics.tick()
+                                onTogglePlay()
+                            },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    RecorderIconImage(
+                        icon = playIcon,
+                        modifier = Modifier.size(20.dp),
+                        tint = if (isActive) scheme.onPrimary else scheme.primary,
+                    )
+                }
             }
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -550,92 +709,94 @@ private fun RecordingCard(
                     color = mutedContentColor(),
                 )
             }
-            Box {
-                RecorderIconButton(
-                    icon = RecorderIcon.MORE,
-                    contentDescription = stringResource(R.string.files_action_more),
-                    onClick = { menuOpen = true },
-                    size = 36.dp,
-                    iconSize = 20.dp,
-                    containerColor = Color.Transparent,
-                    contentColor = scheme.onSurfaceVariant,
-                )
-                DropdownMenu(
-                    expanded = menuOpen,
-                    onDismissRequest = { menuOpen = false },
-                    shape = RoundedCornerShape(20.dp),
-                    containerColor = scheme.surface,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 10.dp,
-                ) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = stringResource(R.string.files_action_rename),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = scheme.onSurface,
-                            )
-                        },
-                        leadingIcon = {
-                            RecorderIconImage(RecorderIcon.EDIT, Modifier.size(20.dp), tint = scheme.onSurface)
-                        },
-                        onClick = {
-                            menuOpen = false
-                            onRename()
-                        },
+            if (!selectionMode) {
+                Box {
+                    RecorderIconButton(
+                        icon = RecorderIcon.MORE,
+                        contentDescription = stringResource(R.string.files_action_more),
+                        onClick = { menuOpen = true },
+                        size = 36.dp,
+                        iconSize = 20.dp,
+                        containerColor = Color.Transparent,
+                        contentColor = scheme.onSurfaceVariant,
                     )
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = stringResource(R.string.files_action_export),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = scheme.onSurface,
-                            )
-                        },
-                        leadingIcon = {
-                            RecorderIconImage(RecorderIcon.EXPORT, Modifier.size(20.dp), tint = scheme.onSurface)
-                        },
-                        onClick = {
-                            menuOpen = false
-                            onExport()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = stringResource(R.string.files_action_share),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = scheme.onSurface,
-                            )
-                        },
-                        leadingIcon = {
-                            RecorderIconImage(RecorderIcon.SHARE, Modifier.size(20.dp), tint = scheme.onSurface)
-                        },
-                        onClick = {
-                            menuOpen = false
-                            onShare()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = stringResource(R.string.files_action_delete),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = errorColor,
-                            )
-                        },
-                        leadingIcon = {
-                            RecorderIconImage(RecorderIcon.DELETE, Modifier.size(20.dp), tint = errorColor)
-                        },
-                        onClick = {
-                            menuOpen = false
-                            onDelete()
-                        },
-                    )
+                    DropdownMenu(
+                        expanded = menuOpen,
+                        onDismissRequest = { menuOpen = false },
+                        shape = RoundedCornerShape(20.dp),
+                        containerColor = scheme.surface,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 10.dp,
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.files_action_rename),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = scheme.onSurface,
+                                )
+                            },
+                            leadingIcon = {
+                                RecorderIconImage(RecorderIcon.EDIT, Modifier.size(20.dp), tint = scheme.onSurface)
+                            },
+                            onClick = {
+                                menuOpen = false
+                                onRename()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.files_action_export),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = scheme.onSurface,
+                                )
+                            },
+                            leadingIcon = {
+                                RecorderIconImage(RecorderIcon.EXPORT, Modifier.size(20.dp), tint = scheme.onSurface)
+                            },
+                            onClick = {
+                                menuOpen = false
+                                onExport()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.files_action_share),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = scheme.onSurface,
+                                )
+                            },
+                            leadingIcon = {
+                                RecorderIconImage(RecorderIcon.SHARE, Modifier.size(20.dp), tint = scheme.onSurface)
+                            },
+                            onClick = {
+                                menuOpen = false
+                                onShare()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.files_action_delete),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = errorColor,
+                                )
+                            },
+                            leadingIcon = {
+                                RecorderIconImage(RecorderIcon.DELETE, Modifier.size(20.dp), tint = errorColor)
+                            },
+                            onClick = {
+                                menuOpen = false
+                                onDelete()
+                            },
+                        )
+                    }
                 }
             }
         }
-        if (playback != null) {
+        if (playback != null && !selectionMode) {
             InlinePlaybackPanel(
                 playback = playback,
                 onSeek = onSeek,

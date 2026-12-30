@@ -162,4 +162,17 @@
     <string name="settings_section_about">About</string>
     <string name="settings_version">Version</string>
     <string name="settings_privacy_note">All recordings stay in the app’s private folder on this device. The app has no network access and never uploads your recordings.</string>
+
+    <!-- List multi-select and batch delete -->
+    <string name="files_action_select">Select</string>
+    <string name="files_selection_exit">Exit selection</string>
+    <string name="files_selection_count">%1$d selected</string>
+    <string name="files_selection_select_all">Select all</string>
+    <string name="files_selection_clear_all">Clear selection</string>
+    <string name="files_selection_select">Select</string>
+    <string name="files_selection_deselect">Deselect</string>
+    <string name="files_action_delete_selected">Delete selected</string>
+    <string name="files_delete_multi_title">Delete selected recordings</string>
+    <string name="files_delete_multi_message">Delete the %1$d selected recordings? This can’t be undone.</string>
+    <string name="files_delete_multi_result">Deleted %1$d recordings</string>
 </resources>
