@@ -132,7 +132,7 @@ class PlayerViewModelTest {
 
         override suspend fun loadAll(): List<Recording> = listOf(recording)
 
-        override fun createDraft(timestampMillis: Long): RecordingDraft = error("not used")
+        override fun createDraft(timestampMillis: Long, extension: String): RecordingDraft = error("not used")
 
         override suspend fun rename(fileName: String, newTitle: String): RenameResult {
             renameError?.let { throw it }

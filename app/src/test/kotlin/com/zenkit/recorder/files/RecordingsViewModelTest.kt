@@ -62,7 +62,7 @@ class RecordingsViewModelTest {
             return items.toList()
         }
 
-        override fun createDraft(timestampMillis: Long): RecordingDraft = error("not used")
+        override fun createDraft(timestampMillis: Long, extension: String): RecordingDraft = error("not used")
 
         override suspend fun rename(fileName: String, newTitle: String): RenameResult {
             renameError?.let { throw it }

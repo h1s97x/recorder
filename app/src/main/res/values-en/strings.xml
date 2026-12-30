@@ -151,8 +151,16 @@
     <!-- Settings -->
     <string name="settings_title">Settings</string>
     <string name="settings_section_recording">Recording</string>
+    <string name="settings_format_title">Recording format</string>
+    <string name="settings_format_hint">M4A is compact and widely compatible; WAV is lossless PCM and much larger</string>
+    <string name="settings_format_m4a">M4A</string>
+    <string name="settings_format_wav">WAV lossless</string>
+    <string name="settings_sample_rate_title">Sample rate</string>
+    <string name="settings_sample_rate_hint">Applies to new recordings only</string>
+    <string name="settings_sample_rate_44100">44.1 kHz</string>
+    <string name="settings_sample_rate_48000">48 kHz</string>
     <string name="settings_quality_title">Recording quality</string>
-    <string name="settings_quality_hint">Applies to new recordings only</string>
+    <string name="settings_quality_hint">Applies to new M4A recordings only</string>
     <string name="settings_quality_standard">Standard 128 kbps</string>
     <string name="settings_quality_high">High 192 kbps</string>
     <string name="settings_duration_title">Duration limit per recording</string>

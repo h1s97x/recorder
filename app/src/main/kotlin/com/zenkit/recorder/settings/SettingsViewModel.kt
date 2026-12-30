@@ -2,7 +2,9 @@ package com.zenkit.recorder.settings
 
 import androidx.lifecycle.ViewModel
 import com.zenkit.recorder.domain.recording.RecordingDurationLimit
+import com.zenkit.recorder.domain.recording.RecordingFormat
 import com.zenkit.recorder.domain.recording.RecordingQuality
+import com.zenkit.recorder.domain.recording.RecordingSampleRate
 import com.zenkit.recorder.domain.recording.RecordingSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +25,14 @@ class SettingsViewModel(private val store: RecordingSettingsStore) : ViewModel()
 
     fun setDurationLimit(limit: RecordingDurationLimit) {
         update { it.copy(durationLimit = limit) }
+    }
+
+    fun setFormat(format: RecordingFormat) {
+        update { it.copy(format = format) }
+    }
+
+    fun setSampleRate(sampleRate: RecordingSampleRate) {
+        update { it.copy(sampleRate = sampleRate) }
     }
 
     private fun update(transform: (RecordingSettings) -> RecordingSettings) {

@@ -109,6 +109,20 @@ class FileRecordingStoreTest {
     }
 
     @Test
+    fun createDraft_withExtension_usesThatExtensionForTargetAndPart() = runTest {
+        val timestamp = 1_700_000_000_000L
+        val base = RecordingNaming.defaultTitle(timestamp)
+        writeRecording("$base.m4a", modified = 1_000L)
+
+        val draft = store().createDraft(timestamp, ".wav")
+
+        assertEquals("$base (2)", draft.title)
+        assertEquals("$base (2).wav", draft.fileName)
+        assertEquals(File(dir, "$base (2).wav").absolutePath, draft.filePath)
+        assertEquals("$base (2).wav.part", File(draft.tempFilePath).name)
+    }
+
+    @Test
     fun createDraft_deduplicatesExistingTitles() = runTest {
         val timestamp = 1_700_000_000_000L
         val base = RecordingNaming.defaultTitle(timestamp)

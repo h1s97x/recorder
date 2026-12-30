@@ -11,6 +11,31 @@ enum class RecordingQuality(val bitRate: Int) {
     }
 }
 
+/** Output container/codec for new recordings; [extension] is used for the reserved file name. */
+enum class RecordingFormat(val extension: String) {
+    /** AAC in an MPEG-4 container: compact and broadly compatible. */
+    M4A(".m4a"),
+
+    /** Uncompressed 16-bit PCM WAV: lossless and much larger. */
+    WAV(".wav");
+
+    companion object {
+        /** Looks up a persisted format by its enum name, falling back to [M4A]. */
+        fun fromName(name: String?): RecordingFormat = entries.firstOrNull { it.name == name } ?: M4A
+    }
+}
+
+/** Sample-rate choices applied to new recordings. */
+enum class RecordingSampleRate(val hz: Int) {
+    HZ_44100(44_100),
+    HZ_48000(48_000);
+
+    companion object {
+        /** Looks up a persisted sample rate by its frequency, falling back to [HZ_44100]. */
+        fun fromHz(hz: Int?): RecordingSampleRate = entries.firstOrNull { it.hz == hz } ?: HZ_44100
+    }
+}
+
 /** Upper bound for a single recording; [UNLIMITED] never auto-stops. */
 enum class RecordingDurationLimit(val minutes: Int) {
     UNLIMITED(0),
@@ -32,4 +57,6 @@ enum class RecordingDurationLimit(val minutes: Int) {
 data class RecordingSettings(
     val quality: RecordingQuality = RecordingQuality.STANDARD,
     val durationLimit: RecordingDurationLimit = RecordingDurationLimit.UNLIMITED,
+    val format: RecordingFormat = RecordingFormat.M4A,
+    val sampleRate: RecordingSampleRate = RecordingSampleRate.HZ_44100,
 )

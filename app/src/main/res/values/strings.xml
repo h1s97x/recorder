@@ -151,8 +151,16 @@
     <!-- 设置 -->
     <string name="settings_title">设置</string>
     <string name="settings_section_recording">录音</string>
+    <string name="settings_format_title">录音格式</string>
+    <string name="settings_format_hint">M4A 体积小、兼容性好；WAV 为无损 PCM，文件较大</string>
+    <string name="settings_format_m4a">M4A</string>
+    <string name="settings_format_wav">WAV 无损</string>
+    <string name="settings_sample_rate_title">采样率</string>
+    <string name="settings_sample_rate_hint">仅对之后新录制的录音生效</string>
+    <string name="settings_sample_rate_44100">44.1 kHz</string>
+    <string name="settings_sample_rate_48000">48 kHz</string>
     <string name="settings_quality_title">录音质量</string>
-    <string name="settings_quality_hint">仅对之后新录制的录音生效</string>
+    <string name="settings_quality_hint">仅对之后新录制的 M4A 录音生效</string>
     <string name="settings_quality_standard">标准 128 kbps</string>
     <string name="settings_quality_high">高音质 192 kbps</string>
     <string name="settings_duration_title">单条时长上限</string>

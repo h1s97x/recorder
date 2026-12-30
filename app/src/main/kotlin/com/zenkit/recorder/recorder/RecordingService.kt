@@ -18,11 +18,13 @@ import com.zenkit.recorder.RecorderApplication
 import com.zenkit.recorder.data.AndroidMediaRecorderEngine
 import com.zenkit.recorder.data.AudioRecorderEngine
 import com.zenkit.recorder.data.MarkerSidecar
+import com.zenkit.recorder.data.WavAudioRecorderEngine
 import com.zenkit.recorder.data.WaveformSidecar
 import com.zenkit.recorder.domain.recording.RecorderStatus
 import com.zenkit.recorder.domain.recording.RecordingClock
 import com.zenkit.recorder.domain.recording.RecordingClockState
 import com.zenkit.recorder.domain.recording.RecordingDraft
+import com.zenkit.recorder.domain.recording.RecordingFormat
 import com.zenkit.recorder.domain.recording.RecordingMarkers
 import com.zenkit.recorder.domain.recording.RecordingSettings
 import com.zenkit.recorder.domain.recording.Waveform
@@ -95,7 +97,9 @@ class RecordingService : Service() {
         val container = (application as RecorderApplication).container
         val settings = runCatching { container.recordingSettingsStore.load() }.getOrDefault(RecordingSettings())
         val repository = container.repository
-        val newDraft = runCatching { repository.createDraft(System.currentTimeMillis()) }.getOrNull()
+        val newDraft = runCatching {
+            repository.createDraft(System.currentTimeMillis(), settings.format.extension)
+        }.getOrNull()
         if (newDraft == null) {
             RecorderController.update {
                 it.copy(status = RecorderStatus.IDLE, elapsedMs = 0L, waveform = emptyList(), error = RecorderError.START_FAILED)
@@ -104,7 +108,14 @@ class RecordingService : Service() {
             stopSelf()
             return
         }
-        val newEngine: AudioRecorderEngine = AndroidMediaRecorderEngine(applicationContext, settings.quality.bitRate)
+        val newEngine: AudioRecorderEngine = when (settings.format) {
+            RecordingFormat.M4A -> AndroidMediaRecorderEngine(
+                applicationContext,
+                settings.quality.bitRate,
+                settings.sampleRate.hz,
+            )
+            RecordingFormat.WAV -> WavAudioRecorderEngine(settings.sampleRate.hz)
+        }
         try {
             newEngine.start(newDraft.tempFilePath)
         } catch (_: Throwable) {

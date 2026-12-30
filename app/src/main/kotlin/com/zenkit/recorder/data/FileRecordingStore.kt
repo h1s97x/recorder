@@ -48,11 +48,12 @@ class FileRecordingStore(
         RecordingQuery.sortByNewest(recordings)
     }
 
-    override fun createDraft(timestampMillis: Long): RecordingDraft {
+    override fun createDraft(timestampMillis: Long, extension: String): RecordingDraft {
         dir.mkdirs()
         val base = RecordingNaming.defaultTitle(timestampMillis, prefix = titlePrefix)
         val title = RecordingNaming.uniqueTitle(base, existingTitles())
-        val fileName = RecordingNaming.fileNameFor(title)
+        val targetExtension = extension.takeIf { it.startsWith(".") && it.length > 1 } ?: RecordingNaming.EXTENSION
+        val fileName = RecordingNaming.fileNameFor(title, targetExtension)
         val target = File(dir, fileName)
         val temp = File(dir, "$fileName$TEMP_SUFFIX")
         return RecordingDraft(

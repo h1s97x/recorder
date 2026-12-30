@@ -1,7 +1,9 @@
 package com.zenkit.recorder.settings
 
 import com.zenkit.recorder.domain.recording.RecordingDurationLimit
+import com.zenkit.recorder.domain.recording.RecordingFormat
 import com.zenkit.recorder.domain.recording.RecordingQuality
+import com.zenkit.recorder.domain.recording.RecordingSampleRate
 import com.zenkit.recorder.domain.recording.RecordingSettings
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -30,7 +32,12 @@ class SettingsViewModelTest {
 
     @Test
     fun init_loadsStoredSettings() {
-        val stored = RecordingSettings(RecordingQuality.HIGH, RecordingDurationLimit.MIN_30)
+        val stored = RecordingSettings(
+            quality = RecordingQuality.HIGH,
+            durationLimit = RecordingDurationLimit.MIN_30,
+            format = RecordingFormat.WAV,
+            sampleRate = RecordingSampleRate.HZ_48000,
+        )
         val viewModel = SettingsViewModel(FakeStore(stored = stored))
 
         assertEquals(stored, viewModel.settings.value)
@@ -68,12 +75,38 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun setFormat_updatesStateAndPersists() {
+        val store = FakeStore()
+        val viewModel = SettingsViewModel(store)
+
+        viewModel.setFormat(RecordingFormat.WAV)
+
+        assertEquals(RecordingFormat.WAV, viewModel.settings.value.format)
+        assertEquals(listOf(RecordingSettings(format = RecordingFormat.WAV)), store.saved)
+        assertEquals(RecordingFormat.WAV, store.stored.format)
+    }
+
+    @Test
+    fun setSampleRate_updatesStateAndPersists() {
+        val store = FakeStore()
+        val viewModel = SettingsViewModel(store)
+
+        viewModel.setSampleRate(RecordingSampleRate.HZ_48000)
+
+        assertEquals(RecordingSampleRate.HZ_48000, viewModel.settings.value.sampleRate)
+        assertEquals(listOf(RecordingSettings(sampleRate = RecordingSampleRate.HZ_48000)), store.saved)
+        assertEquals(RecordingSampleRate.HZ_48000, store.stored.sampleRate)
+    }
+
+    @Test
     fun choosingTheSameValue_doesNotWriteAgain() {
         val store = FakeStore()
         val viewModel = SettingsViewModel(store)
 
         viewModel.setQuality(RecordingQuality.STANDARD)
         viewModel.setDurationLimit(RecordingDurationLimit.UNLIMITED)
+        viewModel.setFormat(RecordingFormat.M4A)
+        viewModel.setSampleRate(RecordingSampleRate.HZ_44100)
 
         assertTrue(store.saved.isEmpty())
     }

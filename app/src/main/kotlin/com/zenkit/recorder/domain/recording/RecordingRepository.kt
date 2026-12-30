@@ -37,8 +37,11 @@ interface RecordingRepository {
     /** All saved recordings, newest first. */
     suspend fun loadAll(): List<Recording>
 
-    /** Reserves a unique default title and output paths for a recording starting at [timestampMillis]. */
-    fun createDraft(timestampMillis: Long): RecordingDraft
+    /**
+     * Reserves a unique default title and output paths for a recording starting at [timestampMillis].
+     * [extension] selects the container/format of the reserved file (defaults to `.m4a`).
+     */
+    fun createDraft(timestampMillis: Long, extension: String = RecordingNaming.EXTENSION): RecordingDraft
 
     suspend fun rename(fileName: String, newTitle: String): RenameResult
 

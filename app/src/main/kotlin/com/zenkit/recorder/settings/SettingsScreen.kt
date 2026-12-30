@@ -30,7 +30,9 @@ import androidx.compose.ui.unit.sp
 import com.zenkit.recorder.BuildConfig
 import com.zenkit.recorder.R
 import com.zenkit.recorder.domain.recording.RecordingDurationLimit
+import com.zenkit.recorder.domain.recording.RecordingFormat
 import com.zenkit.recorder.domain.recording.RecordingQuality
+import com.zenkit.recorder.domain.recording.RecordingSampleRate
 import com.zenkit.recorder.ui.ZenCard
 import com.zenkit.recorder.ui.mutedContentColor
 import com.zenkit.recorder.ui.rememberRecorderHaptics
@@ -39,7 +41,7 @@ import com.zenkit.recorder.ui.theme.RecorderPillShape
 
 private const val OPTIONS_PER_ROW = 3
 
-/** Settings tab: recording quality and duration limit for new recordings, plus an about card. */
+/** Settings tab: format, sample rate, quality and duration limit for new recordings, plus an about card. */
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
@@ -66,6 +68,28 @@ fun SettingsScreen(
         Spacer(Modifier.height(18.dp))
 
         SectionCard(title = stringResource(R.string.settings_section_recording)) {
+            OptionGroup(
+                title = stringResource(R.string.settings_format_title),
+                hint = stringResource(R.string.settings_format_hint),
+                options = RecordingFormat.entries.map { it to stringResource(formatLabelRes(it)) },
+                selected = settings.format,
+                onSelect = {
+                    haptics.tick()
+                    viewModel.setFormat(it)
+                },
+            )
+            Spacer(Modifier.height(18.dp))
+            OptionGroup(
+                title = stringResource(R.string.settings_sample_rate_title),
+                hint = stringResource(R.string.settings_sample_rate_hint),
+                options = RecordingSampleRate.entries.map { it to stringResource(sampleRateLabelRes(it)) },
+                selected = settings.sampleRate,
+                onSelect = {
+                    haptics.tick()
+                    viewModel.setSampleRate(it)
+                },
+            )
+            Spacer(Modifier.height(18.dp))
             OptionGroup(
                 title = stringResource(R.string.settings_quality_title),
                 hint = stringResource(R.string.settings_quality_hint),
@@ -119,6 +143,18 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(130.dp))
     }
+}
+
+@StringRes
+private fun formatLabelRes(format: RecordingFormat): Int = when (format) {
+    RecordingFormat.M4A -> R.string.settings_format_m4a
+    RecordingFormat.WAV -> R.string.settings_format_wav
+}
+
+@StringRes
+private fun sampleRateLabelRes(rate: RecordingSampleRate): Int = when (rate) {
+    RecordingSampleRate.HZ_44100 -> R.string.settings_sample_rate_44100
+    RecordingSampleRate.HZ_48000 -> R.string.settings_sample_rate_48000
 }
 
 @StringRes
