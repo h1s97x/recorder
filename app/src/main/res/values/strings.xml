@@ -142,4 +142,8 @@
     <string name="widget_label">快速录音</string>
     <string name="widget_description">桌面快捷入口，点击直接打开录音页开始录音</string>
     <string name="widget_action">打开录音机</string>
+
+    <!-- 剩余存储提示 -->
+    <string name="recorder_storage_available">可用存储 %1$s</string>
+    <string name="recorder_storage_low">存储空间不足（剩余 %1$s），请清理后再录音</string>
 </resources>

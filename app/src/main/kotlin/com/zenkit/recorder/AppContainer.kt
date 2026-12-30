@@ -2,6 +2,7 @@ package com.zenkit.recorder
 
 import android.content.Context
 import android.os.Environment
+import android.os.StatFs
 import com.zenkit.recorder.data.AndroidAudioTrimmer
 import com.zenkit.recorder.data.AndroidDurationProbe
 import com.zenkit.recorder.data.FileMarkerSource
@@ -32,6 +33,12 @@ class AppContainer(context: Context) {
     val waveformSource: WaveformSource = FileWaveformSource(recordingsDir)
 
     val markerSource: MarkerSource = FileMarkerSource(recordingsDir)
+
+    /** Free bytes on the volume hosting the recordings directory; null when it cannot be queried. */
+    fun usableStorageBytes(): Long? = runCatching {
+        if (!recordingsDir.exists()) recordingsDir.mkdirs()
+        StatFs(recordingsDir.absolutePath).availableBytes
+    }.getOrNull()
 
     companion object {
         const val RECORDINGS_DIR_NAME = "recordings"

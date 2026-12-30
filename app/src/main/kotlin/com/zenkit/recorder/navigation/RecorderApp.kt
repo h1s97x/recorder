@@ -188,6 +188,7 @@ fun RecorderApp(
                                 permission = permission,
                                 onSaved = { title -> showText(context.getString(R.string.saved_message, title)) },
                                 onError = { error -> showMessage(error.messageRes()) },
+                                storageProvider = container::usableStorageBytes,
                             )
                             RecorderTab.FILES -> RecordingsScreen(
                                 viewModel = recordingsViewModel,

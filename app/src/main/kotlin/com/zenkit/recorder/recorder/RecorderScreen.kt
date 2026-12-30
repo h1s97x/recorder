@@ -41,7 +41,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import com.zenkit.recorder.R
 import com.zenkit.recorder.domain.recording.RecorderStatus
 import com.zenkit.recorder.domain.recording.RecordingFormatter
+import com.zenkit.recorder.domain.recording.StorageAdvisory
 import com.zenkit.recorder.domain.recording.Waveform
 import com.zenkit.recorder.ui.AudioPermissionState
 import com.zenkit.recorder.ui.CircleActionButton
@@ -88,11 +91,18 @@ fun RecorderScreen(
     permission: AudioPermissionState,
     onSaved: (String) -> Unit,
     onError: (RecorderError) -> Unit,
+    storageProvider: () -> Long? = { null },
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
     val status = state.status
+    var storage by remember { mutableStateOf<StorageAdvisory?>(null) }
+
+    // Refresh the free-space hint whenever recording returns to idle (launch and after each save).
+    LaunchedEffect(status) {
+        if (status == RecorderStatus.IDLE) storage = StorageAdvisory.from(storageProvider())
+    }
 
     LaunchedEffect(state.savedTitle) {
         state.savedTitle?.let {
@@ -273,7 +283,7 @@ fun RecorderScreen(
         )
 
         Spacer(Modifier.height(8.dp))
-        NotesCard()
+        NotesCard(storage = storage)
         Spacer(Modifier.height(120.dp))
     }
 }
@@ -584,7 +594,7 @@ private fun CaptureControls(
 }
 
 @Composable
-private fun NotesCard() {
+private fun NotesCard(storage: StorageAdvisory?) {
     val scheme = MaterialTheme.colorScheme
     ZenCard(
         modifier = Modifier.fillMaxWidth(),
@@ -595,33 +605,43 @@ private fun NotesCard() {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             NoteRow(icon = RecorderIcon.INFO, text = stringResource(R.string.recorder_format_note))
+            if (storage != null) {
+                NoteRow(
+                    icon = RecorderIcon.INFO,
+                    text = stringResource(
+                        if (storage.lowSpace) R.string.recorder_storage_low else R.string.recorder_storage_available,
+                        RecordingFormatter.formatSize(storage.usableBytes),
+                    ),
+                    warning = storage.lowSpace,
+                )
+            }
             NoteRow(icon = RecorderIcon.LOCK, text = stringResource(R.string.recorder_privacy_note))
         }
     }
 }
 
 @Composable
-private fun NoteRow(icon: RecorderIcon, text: String) {
+private fun NoteRow(icon: RecorderIcon, text: String, warning: Boolean = false) {
     val scheme = MaterialTheme.colorScheme
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
                 .size(28.dp)
                 .clip(CircleShape)
-                .background(scheme.surfaceContainerHigh),
+                .background(if (warning) scheme.errorContainer else scheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center,
         ) {
             RecorderIconImage(
                 icon = icon,
                 modifier = Modifier.size(15.dp),
-                tint = scheme.onSurfaceVariant,
+                tint = if (warning) scheme.error else scheme.onSurfaceVariant,
             )
         }
         Spacer(Modifier.width(10.dp))
         Text(
             text = text,
             style = MaterialTheme.typography.bodySmall,
-            color = mutedContentColor(),
+            color = if (warning) scheme.error else mutedContentColor(),
         )
     }
 }

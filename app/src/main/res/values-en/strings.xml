@@ -142,4 +142,8 @@
     <string name="widget_label">Quick record</string>
     <string name="widget_description">Home screen shortcut that opens the recorder page</string>
     <string name="widget_action">Open recorder</string>
+
+    <!-- Free storage hint -->
+    <string name="recorder_storage_available">%1$s available</string>
+    <string name="recorder_storage_low">Low storage (%1$s left), free up space before recording</string>
 </resources>
