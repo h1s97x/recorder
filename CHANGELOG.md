@@ -19,6 +19,7 @@ The format is based on Keep a Changelog.
 - **导入外部音频**：文件页标题右侧新增导入按钮，调用系统文件选择器（SAF `OpenDocument`，`audio/*`）选取外部音频；`AndroidAudioImporter` 读取显示名后由 `FileRecordingStore.importAudio` 以 `.part` 临时文件复制到应用专属目录，失败或空文件自动清理。音频库支持 `.m4a/.mp3/.wav/.ogg/.flac/.aac/.amr/.opus/.3gp` 多扩展名，重命名保留原扩展名，分享按扩展名匹配 MIME 类型；源文件名非法或缺失时回退为本地化的「导入_时间戳」（英文为 `Imported_...`）并自动去重。无需任何存储权限，列表空状态文案同步补充导入引导。
 - **列表内直接播放**：录音卡片新增圆形播放按钮，无需进入播放页或外部播放器即可直接播放 / 暂停 / 重播（播放中变为暂停、播完变为重播）；播放时在卡片内展开波形、进度和已播 / 总时长。`RecordingsViewModel` 持有独立的 `AndroidAudioPlayer` 实例并复用音频焦点回调（失焦暂停、恢复续播）；切到别的录音会释放上一条、重新加载并从头播放；点击卡片进入全屏播放页、重命名、删除、刷新后发现文件已消失、切到后台（`ON_STOP`）或离开页面时自动停止并释放播放器；`PlayerViewModel` 与列表内播放互不干扰。
 - **波形回放**：录制过程中按 80ms 采样并累积的实时音量波形在保存时降采样为 64 格峰值写入同目录 `.wave` 伴随文件（每格千分比整数，`Waveform.encode` / `decode`，先写 `.part` 再原子替换）；重命名 / 删除录音时 `.wave` 同步移动 / 删除，`.wave` 不会出现在录音列表里。新增 `WaveformSource` / `FileWaveformSource` 异步加载，`PlaybackWaveform` 组件在列表卡片和全屏播放页按播放进度高亮已播部分（主色 vs 次要色）；导入的音频和没有 `.wave` 的旧录音显示 `Waveform.placeholder` 生成的确定性示意波形（按文件名种子，文档如实标注并非来自音频分析）。
+- **波形点击 / 拖动定位**：`PlaybackWaveform` 新增 `onScrub`（按住 / 拖动时持续回报目标进度）与 `onSeek`（松手提交最终位置）回调，新增 `PlaybackMath.progressForX` 把触点横坐标映射为 0–1 进度（越界与非法值夹紧）。全屏播放页波形支持点击 / 拖动定位：拖动时波形高亮与时间文字实时显示目标位置，松手后调用 `seekTo` 并从该位置继续播放（播放中不中断，暂停 / 播完状态保持不变，播完后拖动会清除完成态、再点播放从新位置开始）；列表卡片内波形同样支持点击 / 拖动跳转，`RecordingsViewModel.seekInlinePlayback` 保持播放 / 暂停状态并清除完成态，拖动时卡片时间显示目标位置。
 
 ### Fixed
 

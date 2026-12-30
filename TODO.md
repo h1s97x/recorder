@@ -85,6 +85,8 @@ ZenKit 录音机（`com.zenkit.recorder`）的完成情况、已知限制与验�
 - [x] 录制波形持久化：`Waveform` 新增 `downsample`（按桶取峰值，保尾）、`encode` / `decode`（千分比整数，容错空白与越界）、`placeholder`（按文件名种子生成确定性示意波形）；`WaveformSidecar` 读写 `<音频文件名>.wave`（先写 `.wave.part` 再替换，空波形删除伴随文件），`RecordingService` 录制中累积每 80ms 的归一化振幅、停止保存 / 录制中销毁时降采样为 64 格写入；`FileRecordingStore.rename` / `delete` 同步移动 / 删除 `.wave`；`.wave` 不在音频扩展名内，不会出现在列表
 - [x] 波形回放显示：新增 `WaveformSource` / `FileWaveformSource`（IO 线程读取）、`ui/PlaybackWaveform` 组件（64 格、按 `progress` 高亮已播部分，高度 / 颜色动画，带读屏描述）；`PlayerViewModel` 打开录音先显示占位波形、异步加载到真实波形后替换（取消 / 切换录音 / 无波形 / 读取异常均保留占位，迟到的旧请求不覆盖新录音）；`PlayerScreen` 进度条上方、列表 `InlinePlaybackPanel` 均接入
 - [x] 单测补齐 42 项（236 → 278）：`WaveformTest` 新增 12 项（`downsample` 空 / 短输入夹紧 / 峰值 / 桶数与尾部 / 非法桶数，`encode` 千分比与夹紧，`decode` 往返 / 非法输入 / 空白夹紧 / 超长降采样，`placeholder` 确定性 / 范围 / 种子差异）；新增 `WaveformSidecarTest` 7 项（读写往返与无 `.part` 残留、缺失 / 损坏返回 null、空波形删除、delete、rename 移动与无害、`FileWaveformSource` 读取）；`FileRecordingStoreTest` 新增 2 项（删除附带 `.wave`、重命名同步移动 `.wave`）；`PlayerViewModelTest` 新增 7 项（占位 → 已保存波形、无波形 / 异常 / 空 / 无来源保留占位、切换录音重置占位、关闭丢弃迟到加载、重命名保留波形）；`RecordingsViewModelTest` 新增 14 项（列表内播放启动 / 暂停续播 / 切换释放 / 播完重播 / 加载失败重试 / 播放被拒 / 焦点失焦与恢复 / 无播放器空操作 / 轮询进度与夹紧 / 停止释放幂等 / 删除或重命名或文件消失时停止 / 波形加载失败回退占位）
+- [x] 波形点击 / 拖动定位：`PlaybackWaveform` 新增 `onScrub`（按住 / 拖动持续回报目标进度）与 `onSeek`（松手提交）回调及 `pointerInput` 手势（触点横坐标经 `PlaybackMath.progressForX` 映射为 0–1，越界 / NaN / 零宽夹紧），`clearAndSetSemantics` 保持读屏描述；全屏播放页波形接入 `dragProgress` 预览，拖动时波形高亮与时间文字实时显示目标位置，松手后 `viewModel.seekTo` 并从该位置继续（播放中不中断、暂停保持暂停、完成后拖动清除完成态）；列表卡片 `InlinePlaybackPanel` 波形接入 `RecordingsViewModel.seekInlinePlayback`（保持播放 / 暂停状态并清除完成态，无会话 / 加载失败 / 无播放器时忽略），拖动时卡片时间显示目标位置；波形高度列表内由 28dp 调到 36dp 方便触控
+- [x] 单测补齐 7 项（278 → 285）：`PlaybackTest` 新增 1 项（`progressForX` 中点 / 负值 / 越界 / 零宽 / 负宽 / NaN / 无穷夹紧）；`PlayerViewModelTest` 新增 1 项（播放中 `seekTo` 保持播放并从新位置继续）；`RecordingsViewModelTest` 新增 5 项（`seekInlinePlayback` 播放中跳转保持播放、位置夹紧到 0 与时长、完成后跳转清除完成态且不自动重播、暂停中跳转保持暂停、无会话 / 加载失败 / 无播放器时忽略）
 
 ## 已知限制与降级项
 
@@ -108,7 +110,7 @@ ZenKit 录音机（`com.zenkit.recorder`）的完成情况、已知限制与验�
 - [x] 桌面小组件（「快速录音」快捷入口，点击打开录音页）
 - [x] 列表内直接播放（卡片播放 / 暂停 / 重播 + 卡片内波形、进度与时长）
 - [x] 波形回放（录制时波形存 `.wave` 伴随文件，列表与播放页按进度高亮；无波形音频显示示意波形）
-- [ ] 列表内播放与波形回放的上机实测：卡片播放按钮实际点击与读屏播报、播放 / 暂停 / 重播 / 切换录音、播放中切后台 / 进播放页 / 重命名 / 删除自动停止、音频焦点与来电打断、真实波形外观与导入音频示意波形（需设备或模拟器）
+- [ ] 列表内播放与波形回放的上机实测：卡片播放按钮实际点击与读屏播报、播放 / 暂停 / 重播 / 切换录音、播放中切后台 / 进播放页 / 重命名 / 删除自动停止、音频焦点与来电打断、真实波形外观与导入音频示意波形、全屏播放页与列表卡片波形点击 / 拖动定位的实际手感（需设备或模拟器）
 - [x] 推送到 CNB（2026-12-30 起每轮改动验证后自动 push 到 `origin main`）
 - [ ] 本轮 [Unreleased] 改动的上机实测：播放 / 录音音频焦点与耳机拔出、英文界面及按应用语言切换（需设备或模拟器）
 
@@ -144,6 +146,7 @@ ZenKit 录音机（`com.zenkit.recorder`）的完成情况、已知限制与验�
 - [x] 2026-12-30（[Unreleased] 健壮性与边界 · 第五轮）：`:app:testDebugUnitTest` 223 项通过（新增 2 项，0 失败 / 跳过），`:app:assembleDebug` 成功（`versionName 0.0.1` / `versionCode 1`，debug APK 11,469,521 字节），`verifyReleaseMetadata` 输出 `Release metadata OK: 0.0.1 (1), 93 zh/en strings in sync, fastlane metadata for zh-CN/en-US present, CHANGELOG sections present`；存储改在 IO 线程执行由线程断言单测覆盖，真机卡顿改善程度未上机
 - [x] 2026-12-30（[Unreleased] 健壮性与边界 · 第六轮）：`:app:testDebugUnitTest` 236 项通过（新增 13 项，0 失败 / 跳过），`:app:assembleDebug` 成功（`versionName 0.0.1` / `versionCode 1`，debug APK 11,469,521 字节），`verifyReleaseMetadata` 输出 `Release metadata OK: 0.0.1 (1), 93 zh/en strings in sync, fastlane metadata for zh-CN/en-US present, CHANGELOG sections present`；本轮仅补 `RecordingsViewModel` 导入 / 导出契约单测，未改动生产代码
 - [x] 2026-12-30（[Unreleased] 列表内播放与波形回放）：`:app:testDebugUnitTest` 278 项通过（新增 42 项，0 失败 / 跳过），`:app:assembleDebug` 成功（`versionName 0.0.1` / `versionCode 1`，debug APK 11,533,057 字节），`:app:ktlintCheck` 通过，`verifyReleaseMetadata` 输出 `Release metadata OK: 0.0.1 (1), 97 zh/en strings in sync, fastlane metadata for zh-CN/en-US present, CHANGELOG sections present`；列表内播放与波形回放仅编译、单测与 ktlint 覆盖，未启用模拟器 / 真机，运行期表现见下方未覆盖项
+- [x] 2026-12-30（[Unreleased] 波形点击 / 拖动定位 · 第八轮）：`:app:testDebugUnitTest` 285 项通过（新增 7 项，0 失败 / 跳过），`:app:assembleDebug` 成功（`versionName 0.0.1` / `versionCode 1`，debug APK 11,533,057 字节），`:app:ktlintCheck` 通过，`verifyReleaseMetadata` 输出 `Release metadata OK: 0.0.1 (1), 97 zh/en strings in sync, fastlane metadata for zh-CN/en-US present, CHANGELOG sections present`；波形手势、拖动预览与松手定位仅编译、单测与 ktlint 覆盖，未启用模拟器 / 真机，运行期表现见下方未覆盖项
 
 ### 尚未覆盖（未能验证，不视为已完成）
 
@@ -167,4 +170,5 @@ ZenKit 录音机（`com.zenkit.recorder`）的完成情况、已知限制与验�
 - [ ] 大文件库（上百条录音）打开文件页 / 重命名 / 导入时的主线程流畅度（存储已移到 IO 线程，仅单测线程断言覆盖）
 - [ ] 列表内播放的真机 / 模拟器行为：卡片播放按钮外观与读屏描述、播放 / 暂停 / 重播 / 切换录音时的听感与进度刷新、播完自动停在结尾、点别的播放按钮立即切换、点击卡片进入全屏播放页时列表播放停止、切到后台（`ON_STOP`）或离开文件页自动停止、重命名 / 删除正在播放的录音时停止、来电 / 其他应用抢占音频焦点时暂停与恢复、与录音页同时录音时焦点/录音互斥实际表现——只有单测与编译覆盖
 - [ ] 波形回放的真机 / 模拟器行为：新录一条录音后停止保存是否生成 `.wave`（列表与播放页显示录制时真实波形而不是示意波形）、导入音频与旧录音是否显示示意波形、波形已播 / 未播高亮是否随进度推进、重命名 / 删除后 `.wave` 同步处理、`.wave` 不出现在列表中、不同屏幕宽度与系统字体下 64 格波形的显示效果——只有单测与编译覆盖
+- [ ] 波形点击 / 拖动定位的真机 / 模拟器行为：全屏播放页点击波形不同位置是否跳到对应时间、拖动时波形高亮与左侧时间是否实时显示目标位置、松手后是否从该位置继续播放（播放中不中断、暂停时保持暂停、播完后拖动再点播放从新位置开始）、位置对应的实际听感是否准确；列表卡片波形点击 / 拖动跳转、拖动时卡片时间显示目标位置、播放 / 暂停状态保持；波形区手势与 `LazyColumn` 纵向滚动、卡片点击进入播放页之间是否冲突，列表内 36dp 波形触控高度是否好按——只有单测与编译覆盖
 - [ ] 真机及国产 ROM 验收（后台限制、Doze）

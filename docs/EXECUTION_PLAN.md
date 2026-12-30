@@ -127,6 +127,15 @@
 - [x] `:app:testDebugUnitTest`（278 项通过，新增 42 项，0 失败 / 跳过）、`:app:assembleDebug`、`:app:ktlintCheck` 通过；`verifyReleaseMetadata` 输出 `Release metadata OK: 0.0.1 (1), 97 zh/en strings in sync, fastlane metadata for zh-CN/en-US present, CHANGELOG sections present`；debug APK 11,533,057 字节
 - [ ] 真机 / 模拟器验证：卡片内播放 / 暂停 / 重播 / 切换的实际听感与进度刷新、切后台与进播放页自动停止、焦点被来电抢占与恢复、新录录音的真实波形与导入音频示意波形外观、重命名 / 删除后 `.wave` 同步（见 `TODO.md` 尚未覆盖清单）
 
+## P5.11 — 波形点击 / 拖动定位（[Unreleased]，纯代码功能）
+
+- [x] `PlaybackWaveform` 新增 `onScrub`（按住 / 拖动持续回报目标进度）与 `onSeek`（松手提交最终位置）回调，`pointerInput` + `awaitEachGesture` / `awaitFirstDown` / `drag` 处理点击与拖动（水平拖动消费事件），`rememberUpdatedState` 避免过期回调；未传 `onSeek` 时保持纯展示、不拦截手势
+- [x] `PlaybackMath.progressForX(x, width)`：触点横坐标映射为 0–1 进度，负值 / 越界 / 零宽 / 负宽 / NaN 夹紧到安全值
+- [x] 全屏播放页：波形接入 `dragProgress` 预览，拖动时已播高亮与时间文字实时显示目标位置并强调为主色，松手后 `PlayerViewModel.seekTo` 并从该位置继续（播放中不中断、暂停保持暂停、完成后拖动清除完成态），时长 ≤ 0 时禁用交互
+- [x] 列表卡片：`InlinePlaybackPanel` 波形接入 `RecordingsViewModel.seekInlinePlayback`（位置夹紧、保持播放 / 暂停状态并清除完成态；无活动会话 / 加载失败 / 未配置播放器时忽略），拖动时卡片时间显示目标位置；列表内波形高度 28 → 36dp 方便触控
+- [x] `:app:testDebugUnitTest`（285 项通过，新增 7 项，0 失败 / 跳过）、`:app:assembleDebug`、`:app:ktlintCheck` 通过；`verifyReleaseMetadata` 输出 `Release metadata OK: 0.0.1 (1), 97 zh/en strings in sync, fastlane metadata for zh-CN/en-US present, CHANGELOG sections present`；debug APK 11,533,057 字节
+- [ ] 真机 / 模拟器验证：点击与拖动波形的手势与触控手感、拖动时目标时间与高亮、松手后继续播放与定位听感、与列表纵向滚动的手势冲突（见 `TODO.md` 尚未覆盖清单）
+
 ## P5 — Release
 
 - [x] JVM 单元测试全部通过（93 项：领域层 56、`FileRecordingStore` 13、`RecordingsViewModel` 6、`PlayerViewModel` 18）
