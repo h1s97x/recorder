@@ -6,6 +6,14 @@ The format is based on Keep a Changelog.
 
 ## [Unreleased]
 
+## [0.0.4] - 2026-12-31
+
+### 变更
+
+- 版本号 `0.0.3` → `0.0.4`（`VERSION_CODE=4`），新增 `fastlane/metadata/android/zh-CN/changelogs/4.txt` 与 `en-US/changelogs/4.txt`，同步更新 `README.md` 与 `TODO.md`。
+- 本版本汇总竞品对标第三轮：录音格式（M4A / WAV 无损）与采样率（44.1 / 48 kHz）设置、WAV 无损录制、WAV 裁剪三项改动。
+- 验证：待最终构建完成后回填。
+
 ### Added
 
 - **录音格式选择（M4A / WAV 无损）**：设置页新增「录音格式」选项，默认 M4A（AAC），可选 WAV 无损 PCM；`RecordingFormat` 与 `SharedPrefsRecordingSettingsStore` 持久化，切换后立即生效于之后新录制的录音；「录音质量」提示同步说明仅对 M4A 生效。

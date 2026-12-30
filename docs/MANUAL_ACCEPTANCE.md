@@ -88,7 +88,7 @@
 
 ## 12. 商店元数据与真机后台
 
-1. 在有发布流程时，用 F-Droid 元数据检查或商店后台导入 `fastlane/metadata/android`，确认 zh-CN / en-US 标题、描述与当前版本对应的 `changelogs/<VERSION_CODE>.txt`（当前为 `3.txt`）能被正确解析。
+1. 在有发布流程时，用 F-Droid 元数据检查或商店后台导入 `fastlane/metadata/android`，确认 zh-CN / en-US 标题、描述与当前版本对应的 `changelogs/<VERSION_CODE>.txt`（当前为 `4.txt`）能被正确解析。
 2. 真机及国产 ROM：熄屏长时间录音（≥ 10 分钟）并触发 Doze / 省电模式，确认前台服务未被杀、计时连续、结束后文件完整；必要时提示用户加入电池优化白名单。
 
 ## 13. 录音焦点丢失自动暂停提示
