@@ -8,9 +8,11 @@ import com.zenkit.recorder.data.AndroidDurationProbe
 import com.zenkit.recorder.data.FileMarkerSource
 import com.zenkit.recorder.data.FileRecordingStore
 import com.zenkit.recorder.data.FileWaveformSource
+import com.zenkit.recorder.data.SharedPrefsFavoriteStore
 import com.zenkit.recorder.data.SharedPrefsPlaybackSpeedStore
 import com.zenkit.recorder.data.SharedPrefsRecordingSettingsStore
 import com.zenkit.recorder.data.SharedPrefsRecordingSortStore
+import com.zenkit.recorder.domain.recording.FavoriteStore
 import com.zenkit.recorder.domain.recording.MarkerSource
 import com.zenkit.recorder.domain.recording.RecordingRepository
 import com.zenkit.recorder.domain.recording.RecordingSortStore
@@ -35,6 +37,7 @@ class AppContainer(context: Context) {
     val playbackSpeedStore: PlaybackSpeedStore = SharedPrefsPlaybackSpeedStore(context)
     val recordingSettingsStore: RecordingSettingsStore = SharedPrefsRecordingSettingsStore(context)
     val recordingSortStore: RecordingSortStore = SharedPrefsRecordingSortStore(context)
+    val favoriteStore: FavoriteStore = SharedPrefsFavoriteStore(context)
 
     val waveformSource: WaveformSource = FileWaveformSource(recordingsDir)
 

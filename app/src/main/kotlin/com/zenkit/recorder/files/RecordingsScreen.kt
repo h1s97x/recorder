@@ -116,6 +116,8 @@ fun RecordingsScreen(
     val recordings by viewModel.recordings.collectAsState()
     val query by viewModel.query.collectAsState()
     val sort by viewModel.sort.collectAsState()
+    val favorites by viewModel.favorites.collectAsState()
+    val filter by viewModel.filter.collectAsState()
     val total by viewModel.totalCount.collectAsState()
     val loaded by viewModel.loaded.collectAsState()
     val importing by viewModel.importing.collectAsState()
@@ -275,19 +277,28 @@ fun RecordingsScreen(
                     exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.8f),
                 ) {
                     Spacer(Modifier.width(8.dp))
-                    CountPill(count = if (query.isBlank()) total else recordings.size, searching = query.isNotBlank())
+                    CountPill(
+                        count = if (query.isBlank() && filter == LibraryFilter.ALL) total else recordings.size,
+                        searching = query.isNotBlank() || filter == LibraryFilter.FAVORITES,
+                    )
                 }
             }
         }
         Spacer(Modifier.height(16.dp))
         SearchBar(query = query, onQueryChange = viewModel::setQuery)
         Spacer(Modifier.height(10.dp))
-        RecordingsToolbar(sort = sort, onSortChange = viewModel::setSort)
+        RecordingsToolbar(
+            sort = sort,
+            onSortChange = viewModel::setSort,
+            filter = filter,
+            onFilterChange = viewModel::setFilter,
+        )
         Spacer(Modifier.height(12.dp))
 
         val content = when {
             !loaded && total == 0 -> LibraryContent.LOADING
             total == 0 -> LibraryContent.EMPTY
+            filter == LibraryFilter.FAVORITES && favorites.isEmpty() -> LibraryContent.EMPTY_FAVORITES
             recordings.isEmpty() -> LibraryContent.NO_MATCH
             else -> LibraryContent.LIST
         }
@@ -309,6 +320,7 @@ fun RecordingsScreen(
                     }
                 }
                 LibraryContent.EMPTY -> EmptyLibrary()
+                LibraryContent.EMPTY_FAVORITES -> EmptyFavorites()
                 LibraryContent.NO_MATCH -> EmptySearch()
                 LibraryContent.LIST -> {
                     LazyColumn(
@@ -322,6 +334,8 @@ fun RecordingsScreen(
                                 playback = inlinePlayback.takeIf { !selection.active && it.fileName == recording.fileName },
                                 selectionMode = selection.active,
                                 selected = recording.fileName in selection.selected,
+                                favorite = recording.fileName in favorites,
+                                onToggleFavorite = { viewModel.toggleFavorite(recording.fileName) },
                                 onToggleSelect = { viewModel.toggleSelection(recording.fileName) },
                                 onLongPress = { viewModel.startSelection(recording.fileName) },
                                 onTogglePlay = { viewModel.toggleInlinePlayback(recording) },
@@ -423,12 +437,43 @@ private fun CompactActionPill(text: String, onClick: () -> Unit) {
     }
 }
 
-private enum class LibraryContent { LOADING, EMPTY, NO_MATCH, LIST }
+private enum class LibraryContent { LOADING, EMPTY, EMPTY_FAVORITES, NO_MATCH, LIST }
+
+@Composable
+private fun FilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val haptics = rememberRecorderHaptics()
+    Surface(
+        shape = RecorderPillShape,
+        color = if (selected) scheme.primaryContainer else scheme.surface,
+        contentColor = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+        border = if (selected) null else subtleCardBorder(alpha = 0.6f),
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier
+                .clickable(
+                    role = Role.Tab,
+                    onClickLabel = label,
+                    onClick = {
+                        haptics.tick()
+                        onClick()
+                    },
+                )
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            style = MaterialTheme.typography.labelLarge,
+            color = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+    }
+}
 
 @Composable
 private fun RecordingsToolbar(
     sort: RecordingSort,
     onSortChange: (RecordingSort) -> Unit,
+    filter: LibraryFilter,
+    onFilterChange: (LibraryFilter) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     var menuOpen by remember { mutableStateOf(false) }
@@ -436,7 +481,21 @@ private fun RecordingsToolbar(
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FilterPill(
+                label = stringResource(R.string.files_filter_all),
+                selected = filter == LibraryFilter.ALL,
+                onClick = { onFilterChange(LibraryFilter.ALL) },
+            )
+            Spacer(Modifier.width(8.dp))
+            FilterPill(
+                label = stringResource(R.string.files_filter_favorites),
+                selected = filter == LibraryFilter.FAVORITES,
+                onClick = { onFilterChange(LibraryFilter.FAVORITES) },
+            )
+        }
         Box {
             Surface(
                 shape = RecorderPillShape,
@@ -625,6 +684,8 @@ private fun RecordingCard(
     playback: InlinePlaybackState?,
     selectionMode: Boolean,
     selected: Boolean,
+    favorite: Boolean,
+    onToggleFavorite: () -> Unit,
     onToggleSelect: () -> Unit,
     onLongPress: () -> Unit,
     onTogglePlay: () -> Unit,
@@ -773,13 +834,24 @@ private fun RecordingCard(
             }
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = recording.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = scheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (favorite) {
+                        RecorderIconImage(
+                            icon = RecorderIcon.STAR,
+                            modifier = Modifier.size(14.dp),
+                            tint = scheme.primary,
+                        )
+                        Spacer(Modifier.width(5.dp))
+                    }
+                    Text(
+                        text = recording.title,
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = scheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = stringResource(
@@ -824,6 +896,28 @@ private fun RecordingCard(
                         tonalElevation = 0.dp,
                         shadowElevation = 10.dp,
                     ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(
+                                        if (favorite) R.string.files_action_unfavorite else R.string.files_action_favorite,
+                                    ),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = scheme.onSurface,
+                                )
+                            },
+                            leadingIcon = {
+                                RecorderIconImage(
+                                    RecorderIcon.STAR,
+                                    Modifier.size(20.dp),
+                                    tint = if (favorite) scheme.primary else scheme.onSurface,
+                                )
+                            },
+                            onClick = {
+                                menuOpen = false
+                                onToggleFavorite()
+                            },
+                        )
                         DropdownMenuItem(
                             text = {
                                 Text(
@@ -1042,6 +1136,15 @@ private fun EmptySearch() {
         icon = RecorderIcon.SEARCH,
         titleRes = R.string.files_search_empty_title,
         subtitleRes = R.string.files_search_empty_subtitle,
+    )
+}
+
+@Composable
+private fun EmptyFavorites() {
+    EmptyState(
+        icon = RecorderIcon.STAR,
+        titleRes = R.string.files_favorites_empty_title,
+        subtitleRes = R.string.files_favorites_empty_subtitle,
     )
 }
 

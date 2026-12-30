@@ -3,6 +3,7 @@ package com.zenkit.recorder.files
 import android.net.StubUri
 import android.net.Uri
 import com.zenkit.recorder.data.AudioPlayer
+import com.zenkit.recorder.domain.recording.FavoriteStore
 import com.zenkit.recorder.domain.recording.NameError
 import com.zenkit.recorder.domain.recording.PendingRecording
 import com.zenkit.recorder.domain.recording.Recording
@@ -1591,5 +1592,162 @@ class RecordingsViewModelTest {
         advanceUntilIdle()
         assertEquals(RecordingSort.DURATION, viewModel.sort.value)
         assertEquals(listOf("会议 B", "会议 A"), viewModel.recordings.value.map { it.title })
+    }
+
+    private class FakeFavoriteStore(var initial: Set<String> = emptySet()) : FavoriteStore {
+        var saved: Set<String>? = null
+        var saveError: Throwable? = null
+        var loadError: Throwable? = null
+
+        override fun load(): Set<String> {
+            loadError?.let { throw it }
+            return initial
+        }
+
+        override fun save(fileNames: Set<String>) {
+            saveError?.let { throw it }
+            saved = fileNames
+        }
+    }
+
+    @Test
+    fun toggleFavorite_marksUnmarksAndPersists() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("甲", 100L), recording("乙", 200L)))
+        val store = FakeFavoriteStore()
+        val viewModel = RecordingsViewModel(repo, favoriteStore = store)
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        viewModel.toggleFavorite("甲.m4a")
+        assertEquals(setOf("甲.m4a"), viewModel.favorites.value)
+        assertEquals(setOf("甲.m4a"), store.saved)
+
+        viewModel.toggleFavorite("乙.m4a")
+        assertEquals(setOf("甲.m4a", "乙.m4a"), viewModel.favorites.value)
+
+        viewModel.toggleFavorite("甲.m4a")
+        assertEquals(setOf("乙.m4a"), viewModel.favorites.value)
+        assertEquals(setOf("乙.m4a"), store.saved)
+    }
+
+    @Test
+    fun toggleFavorite_ignoresUnknownFileNameAndSurvivesStoreFailure() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("甲", 100L)))
+        val store = FakeFavoriteStore(initial = setOf("甲.m4a"))
+        val viewModel = RecordingsViewModel(repo, favoriteStore = store)
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        viewModel.toggleFavorite("不存在.m4a")
+        assertEquals(setOf("甲.m4a"), viewModel.favorites.value)
+        assertNull(store.saved)
+
+        store.saveError = IllegalStateException("disk full")
+        viewModel.toggleFavorite("甲.m4a")
+        assertTrue(viewModel.favorites.value.isEmpty())
+    }
+
+    @Test
+    fun favorites_restorePersistedChoiceAndPruneMissingFilesOnRefresh() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("甲", 100L), recording("乙", 200L)))
+        val store = FakeFavoriteStore(initial = setOf("甲.m4a", "已删除.m4a"))
+        val viewModel = RecordingsViewModel(repo, favoriteStore = store)
+        assertEquals(setOf("甲.m4a", "已删除.m4a"), viewModel.favorites.value)
+
+        viewModel.refresh()
+        advanceUntilIdle()
+        assertEquals(setOf("甲.m4a"), viewModel.favorites.value)
+        assertEquals(setOf("甲.m4a"), store.saved)
+    }
+
+    @Test
+    fun favoriteStoreLoadFailureStartsEmpty() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("甲", 100L)))
+        val store = FakeFavoriteStore().apply { loadError = IllegalStateException("broken") }
+        val viewModel = RecordingsViewModel(repo, favoriteStore = store)
+        assertTrue(viewModel.favorites.value.isEmpty())
+        viewModel.refresh()
+        advanceUntilIdle()
+        assertEquals(listOf("甲"), viewModel.recordings.value.map { it.title })
+    }
+
+    @Test
+    fun favoriteFilter_showsOnlyStarredAndCombinesWithSearchAndSort() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("甲", 100L), recording("乙", 200L), recording("丙", 300L)))
+        val viewModel = RecordingsViewModel(repo, favoriteStore = FakeFavoriteStore())
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        viewModel.toggleFavorite("甲.m4a")
+        viewModel.toggleFavorite("丙.m4a")
+        viewModel.setFilter(LibraryFilter.FAVORITES)
+        advanceUntilIdle()
+        assertEquals(listOf("丙", "甲"), viewModel.recordings.value.map { it.title })
+        assertEquals(LibraryFilter.FAVORITES, viewModel.filter.value)
+
+        viewModel.setQuery("丙")
+        advanceUntilIdle()
+        assertEquals(listOf("丙"), viewModel.recordings.value.map { it.title })
+
+        viewModel.setQuery("")
+        viewModel.setSort(RecordingSort.OLDEST)
+        advanceUntilIdle()
+        assertEquals(listOf("甲", "丙"), viewModel.recordings.value.map { it.title })
+
+        viewModel.setFilter(LibraryFilter.ALL)
+        advanceUntilIdle()
+        assertEquals(listOf("甲", "乙", "丙"), viewModel.recordings.value.map { it.title })
+    }
+
+    @Test
+    fun rename_remapsFavoriteAndDeleteRemovesIt() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("甲", 100L), recording("乙", 200L)))
+        val store = FakeFavoriteStore()
+        val viewModel = RecordingsViewModel(repo, favoriteStore = store)
+        viewModel.refresh()
+        advanceUntilIdle()
+        viewModel.toggleFavorite("甲.m4a")
+        viewModel.toggleFavorite("乙.m4a")
+
+        viewModel.rename("甲.m4a", "丙")
+        advanceUntilIdle()
+        assertEquals(setOf("丙.m4a", "乙.m4a"), viewModel.favorites.value)
+        assertEquals(setOf("丙.m4a", "乙.m4a"), store.saved)
+
+        assertTrue(viewModel.delete("乙.m4a"))
+        advanceUntilIdle()
+        assertEquals(setOf("丙.m4a"), viewModel.favorites.value)
+        assertEquals(setOf("丙.m4a"), store.saved)
+    }
+
+    @Test
+    fun deleteSelected_removesFavoritesOfDeletedItems() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("甲", 100L), recording("乙", 200L)))
+        val store = FakeFavoriteStore()
+        val viewModel = RecordingsViewModel(repo, favoriteStore = store)
+        viewModel.refresh()
+        advanceUntilIdle()
+        viewModel.toggleFavorite("甲.m4a")
+        viewModel.toggleFavorite("乙.m4a")
+        viewModel.startSelection("甲.m4a")
+
+        assertEquals(1, viewModel.deleteSelected())
+        advanceUntilIdle()
+        assertEquals(setOf("乙.m4a"), viewModel.favorites.value)
+        assertEquals(setOf("乙.m4a"), store.saved)
+    }
+
+    @Test
+    fun toggleSelectAll_respectsFavoriteFilter() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("甲", 100L), recording("乙", 200L)))
+        val viewModel = RecordingsViewModel(repo, favoriteStore = FakeFavoriteStore())
+        viewModel.refresh()
+        advanceUntilIdle()
+        viewModel.toggleFavorite("乙.m4a")
+        viewModel.setFilter(LibraryFilter.FAVORITES)
+        viewModel.startSelection()
+
+        viewModel.toggleSelectAll()
+        assertEquals(setOf("乙.m4a"), viewModel.selection.value.selected)
     }
 }

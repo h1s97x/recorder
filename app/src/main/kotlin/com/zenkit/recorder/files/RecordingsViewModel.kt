@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.zenkit.recorder.data.AudioPlayer
+import com.zenkit.recorder.domain.recording.FavoriteStore
 import com.zenkit.recorder.domain.recording.PendingRecording
 import com.zenkit.recorder.domain.recording.PlaybackMath
 import com.zenkit.recorder.domain.recording.Recording
@@ -47,6 +48,12 @@ data class LibrarySelectionState(
     val count: Int get() = selected.size
 }
 
+/** Which subset of the library the list shows: everything or only starred recordings. */
+enum class LibraryFilter {
+    ALL,
+    FAVORITES,
+}
+
 /**
  * Recording library: loading, search, rename, delete, importing, exporting and inline playback
  * (direct play/pause inside the file list without opening the player screen or another app).
@@ -58,6 +65,7 @@ class RecordingsViewModel(
     private val player: AudioPlayer? = null,
     private val waveformSource: WaveformSource? = null,
     private val sortStore: RecordingSortStore? = null,
+    private val favoriteStore: FavoriteStore? = null,
 ) : ViewModel() {
 
     private val _recordings = MutableStateFlow<List<Recording>>(emptyList())
@@ -65,6 +73,10 @@ class RecordingsViewModel(
     private val _sort = MutableStateFlow(
         runCatching { sortStore?.load() }.getOrNull() ?: RecordingSort.NEWEST,
     )
+    private val _favorites = MutableStateFlow(
+        runCatching { favoriteStore?.load() }.getOrNull()?.toSet() ?: emptySet(),
+    )
+    private val _filter = MutableStateFlow(LibraryFilter.ALL)
     private val _loaded = MutableStateFlow(false)
     private val _importing = MutableStateFlow(false)
     private val _exporting = MutableStateFlow(false)
@@ -74,6 +86,8 @@ class RecordingsViewModel(
 
     val query: StateFlow<String> = _query.asStateFlow()
     val sort: StateFlow<RecordingSort> = _sort.asStateFlow()
+    val favorites: StateFlow<Set<String>> = _favorites.asStateFlow()
+    val filter: StateFlow<LibraryFilter> = _filter.asStateFlow()
     val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
     val importing: StateFlow<Boolean> = _importing.asStateFlow()
     val exporting: StateFlow<Boolean> = _exporting.asStateFlow()
@@ -87,9 +101,21 @@ class RecordingsViewModel(
         .map { it.size }
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
-    val recordings: StateFlow<List<Recording>> = combine(_recordings, _query, _sort) { list, keyword, sort ->
-        RecordingQuery.filter(list, keyword, sort)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val recordings: StateFlow<List<Recording>> =
+        combine(_recordings, _query, _sort, _favorites, _filter) { list, keyword, sort, favorites, filter ->
+            visibleRecordings(list, keyword, sort, favorites, filter)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private fun visibleRecordings(
+        list: List<Recording>,
+        keyword: String,
+        sort: RecordingSort,
+        favorites: Set<String>,
+        filter: LibraryFilter,
+    ): List<Recording> {
+        val sorted = RecordingQuery.filter(list, keyword, sort)
+        return if (filter == LibraryFilter.FAVORITES) sorted.filter { it.fileName in favorites } else sorted
+    }
 
     private var inlineTickerJob: Job? = null
     private var inlineWaveformJob: Job? = null
@@ -176,13 +202,18 @@ class RecordingsViewModel(
         if (active != null && _recordings.value.none { it.fileName == active }) {
             stopInlinePlayback()
         }
+        val existing = _recordings.value.mapTo(HashSet()) { it.fileName }
         val currentSelection = _selection.value
         if (currentSelection.active) {
-            val existing = _recordings.value.mapTo(HashSet()) { it.fileName }
             val kept = currentSelection.selected.filterTo(HashSet()) { it in existing }
             if (kept != currentSelection.selected) {
                 _selection.update { it.copy(selected = kept) }
             }
+        }
+        val prunedFavorites = _favorites.value.filterTo(HashSet()) { it in existing }
+        if (prunedFavorites != _favorites.value) {
+            _favorites.value = prunedFavorites
+            persistFavorites(prunedFavorites)
         }
     }
 
@@ -213,6 +244,40 @@ class RecordingsViewModel(
         runCatching { sortStore?.save(sort) }
     }
 
+    /** Switches the list between all recordings and starred-only. */
+    fun setFilter(filter: LibraryFilter) {
+        _filter.value = filter
+    }
+
+    /** Stars or unstars a recording; ignored for file names that are not in the library. */
+    fun toggleFavorite(fileName: String) {
+        if (recordingByFileName(fileName) == null) return
+        val current = _favorites.value
+        val updated = if (fileName in current) current - fileName else current + fileName
+        _favorites.value = updated
+        persistFavorites(updated)
+    }
+
+    private fun persistFavorites(favorites: Set<String>) {
+        runCatching { favoriteStore?.save(favorites) }
+    }
+
+    private fun remapFavorite(oldFileName: String, newFileName: String) {
+        val current = _favorites.value
+        if (oldFileName !in current) return
+        val updated = current - oldFileName + newFileName
+        _favorites.value = updated
+        persistFavorites(updated)
+    }
+
+    private fun removeFavorite(fileName: String) {
+        val current = _favorites.value
+        if (fileName !in current) return
+        val updated = current - fileName
+        _favorites.value = updated
+        persistFavorites(updated)
+    }
+
     suspend fun rename(fileName: String, newTitle: String): RenameResult {
         val result = try {
             repository.rename(fileName, newTitle)
@@ -224,6 +289,7 @@ class RecordingsViewModel(
         if (result is RenameResult.Success) {
             stopInlineIfActive(fileName)
             _selection.update { it.copy(selected = it.selected - fileName) }
+            remapFavorite(fileName, result.recording.fileName)
             refresh()
         }
         return result
@@ -240,6 +306,7 @@ class RecordingsViewModel(
         if (deleted) {
             stopInlineIfActive(fileName)
             _selection.update { it.copy(selected = it.selected - fileName) }
+            removeFavorite(fileName)
             refresh()
         }
         return deleted
@@ -266,11 +333,17 @@ class RecordingsViewModel(
         }
     }
 
-    /** Selects every visible recording (respecting the search filter); clears when all visible are selected. */
+    /** Selects every visible recording (respecting the search and filter); clears when all visible are selected. */
     fun toggleSelectAll() {
         val state = _selection.value
         if (!state.active) return
-        val visible = RecordingQuery.filter(_recordings.value, _query.value, _sort.value).map { it.fileName }.toSet()
+        val visible = visibleRecordings(
+            _recordings.value,
+            _query.value,
+            _sort.value,
+            _favorites.value,
+            _filter.value,
+        ).map { it.fileName }.toSet()
         val updated = if (visible.isNotEmpty() && state.selected.containsAll(visible)) {
             state.selected - visible
         } else {
@@ -305,6 +378,7 @@ class RecordingsViewModel(
             if (removed) {
                 deleted++
                 stopInlineIfActive(fileName)
+                removeFavorite(fileName)
             }
         }
         reloadLibrary()

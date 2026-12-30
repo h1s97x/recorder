@@ -64,6 +64,10 @@
     <string name="files_sort_title">按名称</string>
     <string name="files_sort_duration">按时长</string>
     <string name="files_sort_size">按大小</string>
+    <string name="files_filter_all">全部</string>
+    <string name="files_filter_favorites">收藏</string>
+    <string name="files_favorites_empty_title">还没有收藏的录音</string>
+    <string name="files_favorites_empty_subtitle">在录音卡片的「更多」菜单里点「收藏」，就能在这里快速找到</string>
     <string name="files_empty_title">暂无录音</string>
     <string name="files_empty_subtitle">录制的音频会保存在这里\n点击底部「录音」开始录制，或点右上角导入音频</string>
     <string name="files_action_import">导入音频</string>
@@ -81,6 +85,9 @@
     <string name="files_action_rename">重命名</string>
     <string name="files_action_share">分享</string>
     <string name="files_action_delete">删除</string>
+    <string name="files_action_favorite">收藏</string>
+    <string name="files_action_unfavorite">取消收藏</string>
+    <string name="files_favorite_badge">已收藏</string>
     <string name="files_action_more">更多操作</string>
     <string name="files_action_play">播放录音</string>
     <string name="files_action_pause_playback">暂停播放</string>

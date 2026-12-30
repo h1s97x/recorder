@@ -80,6 +80,7 @@ enum class RecorderIcon {
     TRIM,
     SETTINGS,
     SORT,
+    STAR,
 }
 
 /** Hand-drawn icons on a 24dp grid so the app does not need the extended icon pack. */
@@ -285,6 +286,23 @@ fun RecorderIconImage(
                 line(4.5f, 17f, 8.5f, 17f, 1.7f)
                 line(17f, 5f, 17f, 18.2f, 1.7f)
                 polyline(14.4f, 15.6f, 17f, 18.4f, 19.6f, 15.6f)
+            }
+
+            RecorderIcon.STAR -> {
+                val path = Path().apply {
+                    moveTo(12f * unit, 3.8f * unit)
+                    lineTo(14.12f * unit, 9.09f * unit)
+                    lineTo(19.8f * unit, 9.47f * unit)
+                    lineTo(15.42f * unit, 13.11f * unit)
+                    lineTo(16.82f * unit, 18.63f * unit)
+                    lineTo(12f * unit, 15.6f * unit)
+                    lineTo(7.18f * unit, 18.63f * unit)
+                    lineTo(8.58f * unit, 13.11f * unit)
+                    lineTo(4.2f * unit, 9.47f * unit)
+                    lineTo(9.88f * unit, 9.09f * unit)
+                    close()
+                }
+                drawPath(path, tint)
             }
         }
     }
