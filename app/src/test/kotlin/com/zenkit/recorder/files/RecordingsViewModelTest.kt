@@ -1058,4 +1058,111 @@ class RecordingsViewModelTest {
         assertEquals(Waveform.placeholder("甲.m4a"), emptyModel.inlinePlayback.value.waveform)
         emptyModel.stopInlinePlayback()
     }
+
+    @Test
+    fun seekInlinePlayback_movesPlayingPlaybackAndKeepsPlaying() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("甲", 100L)))
+        val player = FakePlayer()
+        val viewModel = RecordingsViewModel(repo, player = player)
+        viewModel.toggleInlinePlayback(repo.items[0])
+        runCurrent()
+
+        viewModel.seekInlinePlayback(4_000L)
+
+        val state = viewModel.inlinePlayback.value
+        assertEquals(listOf(4_000L), player.seekCalls)
+        assertEquals(4_000L, player.position)
+        assertEquals(4_000L, state.positionMs)
+        assertTrue(state.isPlaying)
+        assertTrue(player.playing)
+        assertFalse(state.completed)
+        viewModel.stopInlinePlayback()
+    }
+
+    @Test
+    fun seekInlinePlayback_clampsPositionToDurationAndZero() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("甲", 100L)))
+        val player = FakePlayer()
+        val viewModel = RecordingsViewModel(repo, player = player)
+        viewModel.toggleInlinePlayback(repo.items[0])
+        runCurrent()
+
+        viewModel.seekInlinePlayback(-500L)
+        assertEquals(0L, viewModel.inlinePlayback.value.positionMs)
+
+        viewModel.seekInlinePlayback(99_999L)
+        assertEquals(12_000L, viewModel.inlinePlayback.value.positionMs)
+        assertEquals(listOf(0L, 12_000L), player.seekCalls)
+        viewModel.stopInlinePlayback()
+    }
+
+    @Test
+    fun seekInlinePlayback_clearsCompletedWithoutAutoRestart() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("甲", 100L)))
+        val player = FakePlayer()
+        val viewModel = RecordingsViewModel(repo, player = player)
+        val target = repo.items[0]
+        viewModel.toggleInlinePlayback(target)
+        runCurrent()
+        player.complete()
+        assertTrue(viewModel.inlinePlayback.value.completed)
+
+        viewModel.seekInlinePlayback(3_000L)
+
+        val sought = viewModel.inlinePlayback.value
+        assertFalse(sought.completed)
+        assertFalse(sought.isPlaying)
+        assertFalse(player.playing)
+        assertEquals(3_000L, sought.positionMs)
+        assertEquals(listOf(3_000L), player.seekCalls)
+
+        viewModel.toggleInlinePlayback(target)
+        assertTrue(viewModel.inlinePlayback.value.isPlaying)
+        assertEquals(3_000L, viewModel.inlinePlayback.value.positionMs)
+        assertEquals(listOf(3_000L), player.seekCalls, "resuming from a sought position must not seek back to zero")
+        viewModel.stopInlinePlayback()
+    }
+
+    @Test
+    fun seekInlinePlayback_whilePausedKeepsPaused() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("甲", 100L)))
+        val player = FakePlayer()
+        val viewModel = RecordingsViewModel(repo, player = player)
+        val target = repo.items[0]
+        viewModel.toggleInlinePlayback(target)
+        runCurrent()
+        viewModel.toggleInlinePlayback(target)
+        assertFalse(viewModel.inlinePlayback.value.isPlaying)
+
+        viewModel.seekInlinePlayback(2_000L)
+
+        val state = viewModel.inlinePlayback.value
+        assertFalse(state.isPlaying)
+        assertFalse(player.playing)
+        assertEquals(2_000L, state.positionMs)
+        assertEquals(listOf(2_000L), player.seekCalls)
+        viewModel.stopInlinePlayback()
+    }
+
+    @Test
+    fun seekInlinePlayback_ignoredWithoutActiveFailedSessionOrPlayer() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("甲", 100L)))
+        val player = FakePlayer()
+        val idle = RecordingsViewModel(repo, player = player)
+        idle.seekInlinePlayback(1_000L)
+        assertEquals(InlinePlaybackState(), idle.inlinePlayback.value)
+        assertTrue(player.seekCalls.isEmpty())
+
+        val failingPlayer = FakePlayer().apply { loadError = IllegalStateException("bad file") }
+        val failing = RecordingsViewModel(repo, player = failingPlayer)
+        failing.toggleInlinePlayback(repo.items[0])
+        failing.seekInlinePlayback(1_000L)
+        assertTrue(failingPlayer.seekCalls.isEmpty())
+        assertTrue(failing.inlinePlayback.value.loadFailed)
+        failing.stopInlinePlayback()
+
+        val headless = RecordingsViewModel(repo)
+        headless.seekInlinePlayback(1_000L)
+        assertEquals(InlinePlaybackState(), headless.inlinePlayback.value)
+    }
 }

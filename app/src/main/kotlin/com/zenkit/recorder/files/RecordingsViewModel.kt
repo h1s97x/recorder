@@ -186,6 +186,20 @@ class RecordingsViewModel(
         }
     }
 
+    /**
+     * Moves the inline playback to [positionMs] without changing play/pause state (same contract as
+     * the player screen's seek): a playing recording continues from the new spot, a paused or
+     * completed one stays there until the play button is tapped.
+     */
+    fun seekInlinePlayback(positionMs: Long) {
+        val activePlayer = player ?: return
+        val current = _inlinePlayback.value
+        if (current.fileName == null || current.loadFailed) return
+        val target = PlaybackMath.clampPosition(positionMs, current.durationMs)
+        runCatching { activePlayer.seekTo(target) }
+        _inlinePlayback.update { it.copy(positionMs = target, completed = false) }
+    }
+
     private fun stopInlineIfActive(fileName: String) {
         if (_inlinePlayback.value.fileName == fileName) stopInlinePlayback()
     }

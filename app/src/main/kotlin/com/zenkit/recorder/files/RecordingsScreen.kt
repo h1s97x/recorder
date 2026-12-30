@@ -259,6 +259,7 @@ fun RecordingsScreen(
                                 recording = recording,
                                 playback = inlinePlayback.takeIf { it.fileName == recording.fileName },
                                 onTogglePlay = { viewModel.toggleInlinePlayback(recording) },
+                                onSeek = { positionMs -> viewModel.seekInlinePlayback(positionMs) },
                                 onClick = {
                                     viewModel.stopInlinePlayback()
                                     onOpenPlayer(recording)
@@ -421,6 +422,7 @@ private fun RecordingCard(
     recording: Recording,
     playback: InlinePlaybackState?,
     onTogglePlay: () -> Unit,
+    onSeek: (Long) -> Unit,
     onClick: () -> Unit,
     onRename: () -> Unit,
     onExport: () -> Unit,
@@ -636,6 +638,7 @@ private fun RecordingCard(
         if (playback != null) {
             InlinePlaybackPanel(
                 playback = playback,
+                onSeek = onSeek,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 14.dp, end = 16.dp, bottom = 14.dp),
@@ -647,9 +650,12 @@ private fun RecordingCard(
 @Composable
 private fun InlinePlaybackPanel(
     playback: InlinePlaybackState,
+    onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val haptics = rememberRecorderHaptics()
+    var scrubProgress by remember(playback.fileName) { mutableStateOf<Float?>(null) }
     if (playback.loadFailed) {
         Text(
             text = stringResource(R.string.player_load_failed),
@@ -659,14 +665,28 @@ private fun InlinePlaybackPanel(
         )
         return
     }
+    val progress = scrubProgress ?: PlaybackMath.progress(playback.positionMs, playback.durationMs)
+    val displayPosition = scrubProgress?.let { PlaybackMath.positionForProgress(it, playback.durationMs) }
+        ?: playback.positionMs
+    val emphasized = playback.isPlaying || scrubProgress != null
     Column(modifier = modifier) {
         PlaybackWaveform(
             levels = playback.waveform,
-            progress = PlaybackMath.progress(playback.positionMs, playback.durationMs),
+            progress = progress,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(28.dp),
+                .height(36.dp),
             contentDescription = stringResource(R.string.files_action_waveform),
+            onScrub = { scrubProgress = it },
+            onSeek = if (playback.durationMs > 0L) {
+                { target ->
+                    scrubProgress = null
+                    haptics.tick()
+                    onSeek(PlaybackMath.positionForProgress(target, playback.durationMs))
+                }
+            } else {
+                null
+            },
         )
         Spacer(Modifier.height(6.dp))
         Row(
@@ -674,9 +694,9 @@ private fun InlinePlaybackPanel(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = RecordingFormatter.formatDuration(playback.positionMs),
+                text = RecordingFormatter.formatDuration(displayPosition),
                 style = TabularNumbers.copy(fontSize = 12.sp),
-                color = if (playback.isPlaying) scheme.primary else mutedContentColor(),
+                color = if (emphasized) scheme.primary else mutedContentColor(),
             )
             Text(
                 text = RecordingFormatter.formatDuration(playback.durationMs),
