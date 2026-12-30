@@ -12,6 +12,7 @@ The format is based on Keep a Changelog.
 
 - 版本号 `0.0.1` → `0.0.2`（`VERSION_CODE=2`），新增 `fastlane/metadata/android/zh-CN/changelogs/2.txt` 与 `en-US/changelogs/2.txt`，同步更新 `README.md` 与 `TODO.md`。
 - 本版本汇总录制可靠性（焦点丢失提示、未完成录音恢复 / 清理）、标记与按选区裁剪、录音页剩余存储提示三项改动。
+- 验证：2026-12-30 构建校验通过——`:app:testDebugUnitTest` 355 项通过（新增 70 项，0 失败 / 跳过）、`:app:assembleDebug` 成功（debug APK 11,129,674 字节）、`:app:ktlintCheck` 通过，`verifyReleaseMetadata` 输出 `Release metadata OK: 0.0.2 (2), 124 zh/en strings in sync`；按要求本轮未启动模拟器 / 真机，运行期验收项见 `TODO.md` 与 `docs/MANUAL_ACCEPTANCE.md` 第 13–17 节。
 
 ### Added
 
