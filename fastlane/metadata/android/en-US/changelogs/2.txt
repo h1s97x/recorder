@@ -1,0 +1,5 @@
+0.0.2 update:
+- Recording reliability: recordings are written to a temporary file and can be restored or discarded after an interruption; recording pauses automatically and explains why when another app takes audio focus
+- Add markers while recording; the player shows them on the waveform and jumps to them with a tap
+- Trim a selection in the player and save it as a new file; the original is kept and the new file gets matching waveform and markers
+- The recorder screen shows free storage and warns when space runs low

@@ -6,6 +6,13 @@ The format is based on Keep a Changelog.
 
 ## [Unreleased]
 
+## [0.0.2] - 2026-12-30
+
+### 变更
+
+- 版本号 `0.0.1` → `0.0.2`（`VERSION_CODE=2`），新增 `fastlane/metadata/android/zh-CN/changelogs/2.txt` 与 `en-US/changelogs/2.txt`，同步更新 `README.md` 与 `TODO.md`。
+- 本版本汇总录制可靠性（焦点丢失提示、未完成录音恢复 / 清理）、标记与按选区裁剪、录音页剩余存储提示三项改动。
+
 ### Added
 
 - **播放音频焦点与耳机拔出**：`AndroidAudioPlayer` 改为需要 `Context`，播放时申请媒体音频焦点（`USAGE_MEDIA` / `CONTENT_TYPE_SPEECH`）；焦点被其他应用永久抢占或短暂打断时自动暂停并同步界面状态，短暂打断结束后自动恢复播放；另一应用压低音量（duck）时降低本应用音量；播放完成、暂停、关闭或切换录音时释放焦点。注册 `ACTION_AUDIO_BECOMING_NOISY`，播放中拔出耳机或断开蓝牙自动暂停。被拒焦点时 `play()` 返回 `false`，界面保持暂停态。
