@@ -6,6 +6,13 @@ The format is based on Keep a Changelog.
 
 ## [Unreleased]
 
+### Added
+
+- **录音格式选择（M4A / WAV 无损）**：设置页新增「录音格式」选项，默认 M4A（AAC），可选 WAV 无损 PCM；`RecordingFormat` 与 `SharedPrefsRecordingSettingsStore` 持久化，切换后立即生效于之后新录制的录音；「录音质量」提示同步说明仅对 M4A 生效。
+- **采样率选择（44.1 / 48 kHz）**：设置页新增「采样率」选项（`RecordingSampleRate`）；M4A 通过 `MediaRecorder.setAudioSamplingRate` 生效，WAV 按所选采样率采集，已有录音不变。
+- **WAV 无损录制**：新增 `WavAudioRecorderEngine`（`AudioRecord` 16-bit 单声道 PCM，先写占位头、停止时回填数据长度，支持暂停 / 继续与峰值振幅）与纯 Kotlin `WavFormat`（生成标准 44 字节 RIFF 头、扫描 RIFF 块解析、计算时长）；`RecordingService` 按所选格式创建引擎并以 `.wav.part` 预留草稿，`AndroidDurationProbe` 优先从 WAV 头读取时长。
+- **WAV 裁剪**：`WavFormat.slice` 按采样帧对齐选区、钳制到数据块范围并重写标准头（不重新编码，保留声道 / 采样率 / 位深）；`AndroidAudioTrimmer` 按扩展名分派 WAV 切片或 M4A 裁剪，`FileRecordingStore.trim` 对 `.m4a` 与 `.wav`（不区分大小写）生效并让输出沿用源扩展名；导入的 MP3、FLAC 等格式仍提示不支持。
+
 ## [0.0.3] - 2026-12-31
 
 ### 变更

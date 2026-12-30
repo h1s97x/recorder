@@ -156,6 +156,14 @@
 - [x] 单测补齐 23 项（355 → 378）：设置模型与持久化回退、设置 ViewModel、滚动位置计算、多选与批量删除行为
 - [ ] 真机 / 模拟器验证：设置页交互与持久化、高音质与时长上限自动保存、波形滚动 / 自动跟随 / 点击跳转手感、多选与批量删除界面流程（见 `TODO.md` 尚未覆盖清单与 `docs/MANUAL_ACCEPTANCE.md` 第 18–20 节）
 
+## P5.14 — 录音格式与采样率、WAV 无损录制与裁剪（[Unreleased]，0.0.4）
+
+- [x] 录音格式与采样率设置：`RecordingFormat`（M4A / WAV）与 `RecordingSampleRate`（44.1 / 48 kHz）枚举，`RecordingSettings` 增加 `format` / `sampleRate` 并在 `SharedPrefsRecordingSettingsStore` 持久化；`SettingsViewModel` 新增 `setFormat` / `setSampleRate`，设置页新增两组单选胶囊与「仅对 M4A 生效」质量提示
+- [x] WAV 无损录制：`WavAudioRecorderEngine`（`AudioRecord` MIC 单声道 16-bit PCM，占位头 + 停止时回填数据长度，暂停 / 继续，峰值振幅）与 `WavFormat`（44 字节标准头、RIFF 块扫描解析、时长计算）；`RecordingRepository.createDraft(timestampMillis, extension)` 按格式预留草稿（`.m4a.part` / `.wav.part`）；`RecordingService` 按格式创建引擎并按采样率录音；`AndroidMediaRecorderEngine` 支持传入采样率；`AndroidDurationProbe` 优先读取 WAV 头时长
+- [x] WAV 裁剪：`WavFormat.slice`（按采样帧对齐、钳制 data 块范围、重写标准头并流式拷贝数据，保留声道 / 采样率 / 位深）；`RecordingNaming.TRIMMABLE_EXTENSIONS` / `isTrimmable`；`AndroidAudioTrimmer` 按扩展名分派 WAV / M4A；`FileRecordingStore.trim` 接受 `.m4a` / `.wav` 并让输出沿用源扩展名
+- [x] 单测补齐 18 项（378 → 396）：设置模型与持久化、设置 ViewModel、WAV 头与解析（额外块 / 奇数对齐 / 流式长度 / 非法文件）、WAV 切片（头与区间 / 立体声帧对齐与钳制 / 非法输入）、按扩展名创建草稿、WAV 裁剪端到端
+- [ ] 真机 / 模拟器验证：设置页格式与采样率持久化、WAV 录音与播放、48 kHz M4A 录音、WAV 裁剪输出与不支持格式提示（见 `TODO.md` 尚未覆盖清单与 `docs/MANUAL_ACCEPTANCE.md` 第 21–22 节）
+
 ## P5 — Release
 
 - [x] JVM 单元测试全部通过（93 项：领域层 56、`FileRecordingStore` 13、`RecordingsViewModel` 6、`PlayerViewModel` 18）
