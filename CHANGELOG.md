@@ -6,6 +6,14 @@ The format is based on Keep a Changelog.
 
 ## [Unreleased]
 
+## [0.0.5] - 2026-12-31
+
+### 变更
+
+- 版本号 `0.0.4` → `0.0.5`（`VERSION_CODE=5`），新增 `fastlane/metadata/android/zh-CN/changelogs/5.txt` 与 `en-US/changelogs/5.txt`，同步更新 `README.md` 与 `TODO.md`。
+- 本版本汇总竞品对标第四轮：录音列表排序、收藏星标与「全部 / 收藏」筛选、「最近删除」回收站三项改动。
+- 验证：待最终构建完成后回填。
+
 ### Added
 
 - **录音列表排序**：文件页工具栏新增「排序方式」胶囊与下拉菜单，可在最新优先（默认）、最早优先、按名称、按时长（长到短）与按大小（大到小）之间切换，当前项打勾；选择由 `SharedPrefsRecordingSortStore` 持久化，重启后保持。搜索、收藏筛选、排序与全选共用同一排序结果。

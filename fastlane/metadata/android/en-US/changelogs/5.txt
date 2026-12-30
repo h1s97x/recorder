@@ -1,0 +1,4 @@
+0.0.5 update:
+- Sort the recording list by newest, oldest, title, duration or size, and your choice is remembered
+- Star recordings as favorites and filter the list with the new All / Favorites toggle
+- Deleted recordings go to Recently deleted for 30 days, where you can restore, delete permanently or empty them
