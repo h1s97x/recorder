@@ -39,4 +39,17 @@ object PlaybackMath {
         if (width <= 0f || width.isNaN() || x.isNaN()) return 0f
         return (x / width).coerceIn(0f, 1f)
     }
+
+    /**
+     * Left scroll offset (px) that keeps [progress] centred in a viewport showing [viewportWidth]
+     * of a scrollable track [contentWidth] wide, clamped to the scrollable range. Returns 0 when the
+     * geometry is invalid or the whole track fits in the viewport.
+     */
+    fun scrollOffsetForProgress(progress: Float, contentWidth: Float, viewportWidth: Float): Float {
+        if (contentWidth <= 0f || contentWidth.isNaN() || viewportWidth <= 0f || viewportWidth.isNaN()) return 0f
+        if (progress.isNaN()) return 0f
+        val maxOffset = (contentWidth - viewportWidth).coerceAtLeast(0f)
+        val centre = progress.coerceIn(0f, 1f) * contentWidth - viewportWidth / 2f
+        return centre.coerceIn(0f, maxOffset)
+    }
 }

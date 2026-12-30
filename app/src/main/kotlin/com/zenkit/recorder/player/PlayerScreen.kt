@@ -70,12 +70,12 @@ import com.zenkit.recorder.domain.recording.RecordingFormatter
 import com.zenkit.recorder.domain.recording.TrimResult
 import com.zenkit.recorder.ui.CircleActionButton
 import com.zenkit.recorder.ui.DeleteRecordingDialog
-import com.zenkit.recorder.ui.PlaybackWaveform
 import com.zenkit.recorder.ui.RecorderIcon
 import com.zenkit.recorder.ui.RecorderIconButton
 import com.zenkit.recorder.ui.RecorderIconImage
 import com.zenkit.recorder.ui.RecordingSharer
 import com.zenkit.recorder.ui.RenameRecordingDialog
+import com.zenkit.recorder.ui.ScrollingPlaybackWaveform
 import com.zenkit.recorder.ui.TabularNumbers
 import com.zenkit.recorder.ui.TrimRecordingDialog
 import com.zenkit.recorder.ui.ZenCard
@@ -193,17 +193,15 @@ fun PlayerScreen(
                         color = scheme.error,
                     )
                 } else {
-                    PlaybackWaveform(
+                    ScrollingPlaybackWaveform(
                         levels = state.waveform,
                         progress = progress,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(56.dp),
+                            .height(64.dp),
                         contentDescription = stringResource(R.string.files_action_waveform),
-                        onScrub = { dragProgress = it },
                         onSeek = if (duration > 0L) {
                             { target ->
-                                dragProgress = null
                                 haptics.tick()
                                 viewModel.seekTo(PlaybackMath.positionForProgress(target, duration))
                             }

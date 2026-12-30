@@ -2,6 +2,7 @@ package com.zenkit.recorder.domain.recording
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class PlaybackTest {
 
@@ -155,5 +156,43 @@ class PlaybackTest {
         assertEquals(0f, PlaybackMath.progressForX(Float.NaN, 100f))
         assertEquals(0f, PlaybackMath.progressForX(50f, Float.NaN))
         assertEquals(1f, PlaybackMath.progressForX(Float.POSITIVE_INFINITY, 100f))
+    }
+
+    @Test
+    fun scrollOffsetForProgress_keepsPlayheadCentredAndClamped() {
+        // 700px content inside a 300px viewport: scrollable range is 0..400.
+        assertEquals(0f, PlaybackMath.scrollOffsetForProgress(0f, 700f, 300f))
+        assertEquals(200f, PlaybackMath.scrollOffsetForProgress(0.5f, 700f, 300f))
+        assertEquals(400f, PlaybackMath.scrollOffsetForProgress(1f, 700f, 300f))
+        // Near the edges the playhead stops being centred and the offset clamps.
+        assertEquals(0f, PlaybackMath.scrollOffsetForProgress(0.1f, 700f, 300f))
+        assertEquals(400f, PlaybackMath.scrollOffsetForProgress(0.9f, 700f, 300f))
+        // A track that fits in the viewport never scrolls.
+        assertEquals(0f, PlaybackMath.scrollOffsetForProgress(0.5f, 300f, 300f))
+        assertEquals(0f, PlaybackMath.scrollOffsetForProgress(0.5f, 200f, 300f))
+    }
+
+    @Test
+    fun scrollOffsetForProgress_clampsOutOfRangeProgressAndGuardsInvalidGeometry() {
+        assertEquals(0f, PlaybackMath.scrollOffsetForProgress(-1f, 700f, 300f))
+        assertEquals(400f, PlaybackMath.scrollOffsetForProgress(2f, 700f, 300f))
+        assertEquals(0f, PlaybackMath.scrollOffsetForProgress(Float.NaN, 700f, 300f))
+        assertEquals(0f, PlaybackMath.scrollOffsetForProgress(0.5f, 0f, 300f))
+        assertEquals(0f, PlaybackMath.scrollOffsetForProgress(0.5f, -10f, 300f))
+        assertEquals(0f, PlaybackMath.scrollOffsetForProgress(0.5f, Float.NaN, 300f))
+        assertEquals(0f, PlaybackMath.scrollOffsetForProgress(0.5f, 700f, 0f))
+        assertEquals(0f, PlaybackMath.scrollOffsetForProgress(0.5f, 700f, -20f))
+        assertEquals(0f, PlaybackMath.scrollOffsetForProgress(0.5f, 700f, Float.NaN))
+    }
+
+    @Test
+    fun scrollOffsetForProgress_isMonotonicAcrossProgress() {
+        var previous = -1f
+        for (step in 0..20) {
+            val offset = PlaybackMath.scrollOffsetForProgress(step / 20f, 700f, 300f)
+            assertTrue(offset >= previous, "offset should not decrease at step $step")
+            previous = offset
+        }
+        assertEquals(400f, previous)
     }
 }
