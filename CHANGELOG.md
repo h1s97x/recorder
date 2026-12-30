@@ -6,6 +6,13 @@ The format is based on Keep a Changelog.
 
 ## [Unreleased]
 
+## [0.0.3] - 2026-12-31
+
+### 变更
+
+- 版本号 `0.0.2` → `0.0.3`（`VERSION_CODE=3`），新增 `fastlane/metadata/android/zh-CN/changelogs/3.txt` 与 `en-US/changelogs/3.txt`，同步更新 `README.md` 与 `TODO.md`。
+- 本版本汇总竞品对标第二轮：设置页（录音质量 / 单条时长上限）、播放页波形横向滚动、录音列表多选与批量删除三项改动。
+
 ### Added
 
 - **设置页**：底部导航新增「设置」页签，可分别为之后新录制的录音选择录音质量（标准 128 kbps / 高音质 192 kbps）与单条时长上限（不限、5 / 10 / 30 / 60 分钟）。选择立即保存到应用私有 SharedPreferences，重启后保持；录音服务启动时读取设置，按所选码率创建录音引擎，录制时长达到上限时自动结束并保存（与手动点「结束并保存」一致）。「关于」卡片显示应用版本号与本地存储、不联网说明。

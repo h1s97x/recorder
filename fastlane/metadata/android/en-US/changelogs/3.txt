@@ -1,0 +1,4 @@
+0.0.3 update:
+- New Settings tab: choose recording quality (Standard 128 kbps / High 192 kbps) and a per-recording duration limit (5 / 10 / 30 / 60 minutes, stops and saves automatically)
+- The player waveform now scrolls horizontally and follows playback; tap anywhere on it to jump
+- Select multiple recordings in the list (long-press or tap Select) and delete them in one batch
