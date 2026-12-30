@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import com.zenkit.recorder.RecorderApplication
 import com.zenkit.recorder.data.AndroidMediaRecorderEngine
 import com.zenkit.recorder.data.AudioRecorderEngine
+import com.zenkit.recorder.data.WaveformSidecar
 import com.zenkit.recorder.domain.recording.RecorderStatus
 import com.zenkit.recorder.domain.recording.RecordingClock
 import com.zenkit.recorder.domain.recording.RecordingClockState
@@ -42,6 +43,7 @@ class RecordingService : Service() {
     private var engine: AudioRecorderEngine? = null
     private var clockState = RecordingClockState()
     private var waveform: List<Float> = emptyList()
+    private val recordedWaveform = mutableListOf<Float>()
     private var draft: RecordingDraft? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var focusRequest: AudioFocusRequest? = null
@@ -111,6 +113,7 @@ class RecordingService : Service() {
         draft = newDraft
         clockState = RecordingClock.start(SystemClock.elapsedRealtime())
         waveform = emptyList()
+        recordedWaveform.clear()
         lastNotifiedSecond = -1L
         lastNotifiedStatus = null
         acquireWakeLock()
@@ -129,7 +132,9 @@ class RecordingService : Service() {
                 val elapsed = RecordingClock.elapsed(clockState, now)
                 if (status == RecorderStatus.RECORDING) {
                     val amplitude = engine?.maxAmplitude() ?: 0
-                    waveform = Waveform.append(waveform, Waveform.normalize(amplitude))
+                    val level = Waveform.normalize(amplitude)
+                    waveform = Waveform.append(waveform, level)
+                    recordedWaveform += level
                 }
                 RecorderController.update {
                     it.copy(status = status, elapsedMs = elapsed, waveform = waveform)
@@ -219,9 +224,13 @@ class RecordingService : Service() {
             val target = File(currentDraft.filePath)
             val valid = !stopFailed && temp.isFile && temp.length() > 0L
             if (valid) {
-                if (target.exists()) target.delete()
+                if (target.exists()) {
+                    target.delete()
+                    target.parentFile?.let { WaveformSidecar.delete(it, target.name) }
+                }
                 if (temp.renameTo(target)) {
                     savedTitle = currentDraft.title
+                    saveWaveform(target)
                 } else {
                     temp.delete()
                     error = RecorderError.STOP_FAILED
@@ -235,6 +244,7 @@ class RecordingService : Service() {
         abandonAudioFocus()
         releaseWakeLock()
         waveform = emptyList()
+        recordedWaveform.clear()
         RecorderController.update {
             it.copy(
                 status = RecorderStatus.IDLE,
@@ -264,14 +274,22 @@ class RecordingService : Service() {
                 val temp = File(d.tempFilePath)
                 val target = File(d.filePath)
                 if (temp.isFile && temp.length() > 0L) {
-                    if (target.exists()) target.delete()
-                    if (!temp.renameTo(target)) temp.delete()
+                    if (target.exists()) {
+                        target.delete()
+                        target.parentFile?.let { WaveformSidecar.delete(it, target.name) }
+                    }
+                    if (temp.renameTo(target)) {
+                        saveWaveform(target)
+                    } else {
+                        temp.delete()
+                    }
                 } else {
                     temp.delete()
                 }
             }
         }
         draft = null
+        recordedWaveform.clear()
         abandonAudioFocus()
         releaseWakeLock()
         if (RecordingClock.isActive(clockState)) {
@@ -282,6 +300,13 @@ class RecordingService : Service() {
         }
         scope.cancel()
         super.onDestroy()
+    }
+
+    /** Persists the downsampled recording-time waveform next to the saved audio file. */
+    private fun saveWaveform(target: File) {
+        val dir = target.parentFile ?: return
+        val levels = Waveform.downsample(recordedWaveform, Waveform.DEFAULT_CAPACITY)
+        WaveformSidecar.write(dir, target.name, levels)
     }
 
     private fun pushNotification(status: RecorderStatus, elapsedMs: Long, force: Boolean = false) {

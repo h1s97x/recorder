@@ -3,6 +3,8 @@ package com.zenkit.recorder.domain.recording
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class WaveformTest {
@@ -111,5 +113,92 @@ class WaveformTest {
         var samples = emptyList<Float>()
         repeat(100) { samples = Waveform.append(samples, 0.5f) }
         assertEquals(Waveform.DEFAULT_CAPACITY, samples.size)
+    }
+
+    @Test
+    fun downsample_emptyInputStaysEmpty() {
+        assertEquals(emptyList(), Waveform.downsample(emptyList(), buckets = 4))
+    }
+
+    @Test
+    fun downsample_shorterInputIsClampedAsIs() {
+        assertEquals(
+            listOf(0f, 0.5f, 0f, 1f),
+            Waveform.downsample(listOf(-1f, 0.5f, Float.NaN, 2f), buckets = 4),
+        )
+    }
+
+    @Test
+    fun downsample_takesPeakOfEachBucket() {
+        val samples = listOf(0.1f, 0.9f, 0.2f, 0.3f, 1.0f, 0.0f, 0.3f, 0.4f)
+        assertEquals(listOf(0.9f, 0.3f, 1.0f, 0.4f), Waveform.downsample(samples, buckets = 4))
+    }
+
+    @Test
+    fun downsample_producesExactBucketCountAndKeepsTail() {
+        val samples = List(10) { 0.1f }
+        val result = Waveform.downsample(samples, buckets = 3)
+        assertEquals(3, result.size)
+        val withTail = samples.toMutableList().apply { this[9] = 0.95f }
+        assertEquals(0.95f, Waveform.downsample(withTail, buckets = 3).last())
+    }
+
+    @Test
+    fun downsample_requiresPositiveBuckets() {
+        assertFailsWith<IllegalArgumentException> { Waveform.downsample(listOf(0.5f), buckets = 0) }
+    }
+
+    @Test
+    fun encode_writesPerMilleIntegersAndClamps() {
+        assertEquals(
+            "0,123,1000,1000,0,0",
+            Waveform.encode(listOf(0f, 0.1234f, 1f, 1.5f, -1f, Float.NaN)),
+        )
+    }
+
+    @Test
+    fun decode_roundTripsEncodedLevels() {
+        val levels = listOf(0f, 0.04f, 0.5f, 0.876f, 1f)
+        val decoded = Waveform.decode(Waveform.encode(levels))
+        assertEquals(levels.size, decoded?.size)
+        levels.forEachIndexed { index, level ->
+            assertEquals(level, decoded!![index], absoluteTolerance = 0.001f)
+        }
+    }
+
+    @Test
+    fun decode_rejectsBlankAndGarbage() {
+        assertNull(Waveform.decode(null))
+        assertNull(Waveform.decode(""))
+        assertNull(Waveform.decode("   \n "))
+        assertNull(Waveform.decode("a,b"))
+        assertNull(Waveform.decode(",,,"))
+    }
+
+    @Test
+    fun decode_toleratesWhitespaceAndClampsNumbers() {
+        assertEquals(listOf(1f, 0f, 0.5f), Waveform.decode(" 1500 , -20 ,\n500 "))
+    }
+
+    @Test
+    fun decode_downsamplesInputLargerThanBuckets() {
+        val decoded = Waveform.decode("100,900,200,400", buckets = 2)
+        assertEquals(listOf(0.9f, 0.4f), decoded)
+    }
+
+    @Test
+    fun placeholder_isDeterministicAndStaysInUnitRange() {
+        val first = Waveform.placeholder("录音一.m4a")
+        val second = Waveform.placeholder("录音一.m4a")
+        assertEquals(first, second)
+        assertEquals(Waveform.DEFAULT_CAPACITY, first.size)
+        assertTrue(first.all { it in 0.10f..0.90f })
+        assertEquals(8, Waveform.placeholder("录音一.m4a", buckets = 8).size)
+    }
+
+    @Test
+    fun placeholder_variesWithSeed() {
+        assertNotEquals(Waveform.placeholder("录音一.m4a"), Waveform.placeholder("录音二.m4a"))
+        assertFailsWith<IllegalArgumentException> { Waveform.placeholder("seed", buckets = 0) }
     }
 }

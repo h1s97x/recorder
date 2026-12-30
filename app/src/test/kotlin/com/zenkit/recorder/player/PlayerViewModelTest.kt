@@ -7,7 +7,10 @@ import com.zenkit.recorder.domain.recording.Recording
 import com.zenkit.recorder.domain.recording.RecordingDraft
 import com.zenkit.recorder.domain.recording.RecordingRepository
 import com.zenkit.recorder.domain.recording.RenameResult
+import com.zenkit.recorder.domain.recording.Waveform
+import com.zenkit.recorder.domain.recording.WaveformSource
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -137,6 +140,21 @@ class PlayerViewModelTest {
 
         override suspend fun importAudio(displayName: String?, open: () -> InputStream, timestampMillis: Long): Recording? =
             error("not used")
+    }
+
+    private class FakeWaveformSource(
+        var result: List<Float>? = null,
+        var error: Throwable? = null,
+    ) : WaveformSource {
+        val requested = mutableListOf<String>()
+        var pending: CompletableDeferred<List<Float>?>? = null
+
+        override suspend fun load(fileName: String): List<Float>? {
+            requested += fileName
+            pending?.let { return it.await() }
+            error?.let { throw it }
+            return result
+        }
     }
 
     private val recording = Recording(
@@ -824,6 +842,110 @@ class PlayerViewModelTest {
         assertTrue(deleted)
         assertEquals(PlayerUiState(), viewModel.state.value)
         assertFalse(fake.playing)
+    }
+
+    @Test
+    fun open_showsPlaceholderWaveformUntilPersistedOneLoads() = runTest(dispatcher) {
+        val source = FakeWaveformSource(result = listOf(0.25f, 0.75f))
+        val viewModel = PlayerViewModel(FakeRepository(recording), FakeAudioPlayer(), waveformSource = source)
+
+        viewModel.open(recording)
+
+        assertEquals(Waveform.placeholder(recording.fileName), viewModel.state.value.waveform)
+
+        runCurrent()
+
+        assertEquals(listOf("会议.m4a"), source.requested)
+        assertEquals(listOf(0.25f, 0.75f), viewModel.state.value.waveform)
+        viewModel.close()
+    }
+
+    @Test
+    fun open_fallsBackToPlaceholderWhenNoWaveformSaved() = runTest(dispatcher) {
+        val source = FakeWaveformSource(result = null)
+        val viewModel = PlayerViewModel(FakeRepository(recording), FakeAudioPlayer(), waveformSource = source)
+
+        viewModel.open(recording)
+        runCurrent()
+
+        assertEquals(listOf("会议.m4a"), source.requested)
+        assertEquals(Waveform.placeholder(recording.fileName), viewModel.state.value.waveform)
+        viewModel.close()
+    }
+
+    @Test
+    fun open_keepsPlaceholderWhenWaveformSourceThrowsOrReturnsEmpty() = runTest(dispatcher) {
+        val throwing = FakeWaveformSource(error = IllegalStateException("io"))
+        val failingModel = PlayerViewModel(FakeRepository(recording), FakeAudioPlayer(), waveformSource = throwing)
+        failingModel.open(recording)
+        runCurrent()
+        assertEquals(Waveform.placeholder(recording.fileName), failingModel.state.value.waveform)
+        failingModel.close()
+
+        val empty = FakeWaveformSource(result = emptyList())
+        val emptyModel = PlayerViewModel(FakeRepository(recording), FakeAudioPlayer(), waveformSource = empty)
+        emptyModel.open(recording)
+        runCurrent()
+        assertEquals(Waveform.placeholder(recording.fileName), emptyModel.state.value.waveform)
+        emptyModel.close()
+    }
+
+    @Test
+    fun open_withoutWaveformSourceUsesPlaceholder() = runTest(dispatcher) {
+        val viewModel = PlayerViewModel(FakeRepository(recording), FakeAudioPlayer())
+
+        viewModel.open(recording)
+
+        assertEquals(Waveform.placeholder(recording.fileName), viewModel.state.value.waveform)
+        viewModel.close()
+    }
+
+    @Test
+    fun open_switchingRecordingResetsToNewPlaceholder() = runTest(dispatcher) {
+        val second = recording.copy(fileName = "第二条.m4a", title = "第二条", filePath = "/tmp/第二条.m4a")
+        val source = FakeWaveformSource(result = listOf(0.3f))
+        val viewModel = PlayerViewModel(FakeRepository(recording), FakeAudioPlayer(), waveformSource = source)
+        viewModel.open(recording)
+        runCurrent()
+        assertEquals(listOf(0.3f), viewModel.state.value.waveform)
+
+        viewModel.open(second)
+
+        assertEquals(Waveform.placeholder(second.fileName), viewModel.state.value.waveform)
+        runCurrent()
+        assertEquals(listOf("会议.m4a", "第二条.m4a"), source.requested)
+        assertEquals(listOf(0.3f), viewModel.state.value.waveform)
+        viewModel.close()
+    }
+
+    @Test
+    fun close_discardsWaveformAndIgnoresLateLoad() = runTest(dispatcher) {
+        val pending = CompletableDeferred<List<Float>?>()
+        val source = FakeWaveformSource().apply { this.pending = pending }
+        val viewModel = PlayerViewModel(FakeRepository(recording), FakeAudioPlayer(), waveformSource = source)
+        viewModel.open(recording)
+        runCurrent()
+
+        viewModel.close()
+        pending.complete(listOf(0.9f))
+        runCurrent()
+
+        assertEquals(PlayerUiState(), viewModel.state.value)
+    }
+
+    @Test
+    fun rename_keepsLoadedWaveform() = runTest(dispatcher) {
+        val saved = listOf(0.15f, 0.85f)
+        val source = FakeWaveformSource(result = saved)
+        val viewModel = PlayerViewModel(FakeRepository(recording), FakeAudioPlayer(), waveformSource = source)
+        viewModel.open(recording)
+        runCurrent()
+
+        val result = viewModel.rename("新名字")
+
+        assertIs<RenameResult.Success>(result)
+        assertEquals(saved, viewModel.state.value.waveform)
+        viewModel.close()
     }
 
     @Test

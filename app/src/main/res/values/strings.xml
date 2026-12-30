@@ -64,6 +64,10 @@
     <string name="files_action_share">分享</string>
     <string name="files_action_delete">删除</string>
     <string name="files_action_more">更多操作</string>
+    <string name="files_action_play">播放录音</string>
+    <string name="files_action_pause_playback">暂停播放</string>
+    <string name="files_action_replay_playback">重播录音</string>
+    <string name="files_action_waveform">录音波形</string>
     <string name="files_rename_title">重命名录音</string>
     <string name="files_rename_label">录音名称</string>
     <string name="files_rename_hint">输入新的录音名称</string>

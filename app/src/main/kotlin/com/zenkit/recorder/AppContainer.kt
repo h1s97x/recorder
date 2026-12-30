@@ -4,8 +4,10 @@ import android.content.Context
 import android.os.Environment
 import com.zenkit.recorder.data.AndroidDurationProbe
 import com.zenkit.recorder.data.FileRecordingStore
+import com.zenkit.recorder.data.FileWaveformSource
 import com.zenkit.recorder.data.SharedPrefsPlaybackSpeedStore
 import com.zenkit.recorder.domain.recording.RecordingRepository
+import com.zenkit.recorder.domain.recording.WaveformSource
 import com.zenkit.recorder.player.PlaybackSpeedStore
 import java.io.File
 
@@ -21,6 +23,8 @@ class AppContainer(context: Context) {
     )
 
     val playbackSpeedStore: PlaybackSpeedStore = SharedPrefsPlaybackSpeedStore(context)
+
+    val waveformSource: WaveformSource = FileWaveformSource(recordingsDir)
 
     companion object {
         const val RECORDINGS_DIR_NAME = "recordings"

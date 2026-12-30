@@ -70,6 +70,7 @@ class FileRecordingStore(
                     if (target.exists()) {
                         RenameResult.Invalid(NameError.DUPLICATE)
                     } else if (source.renameTo(target)) {
+                        WaveformSidecar.rename(dir, source.name, target.name)
                         RenameResult.Success(toRecording(target))
                     } else {
                         RenameResult.Failed
@@ -83,7 +84,9 @@ class FileRecordingStore(
         if (!isLibraryFileName(fileName)) return@withContext false
         val file = File(dir, fileName)
         if (!file.isFile) return@withContext false
-        file.delete()
+        val deleted = file.delete()
+        if (deleted) WaveformSidecar.delete(dir, fileName)
+        deleted
     }
 
     /** Guards delete against foreign files, temp files and path traversal outside [dir]. */

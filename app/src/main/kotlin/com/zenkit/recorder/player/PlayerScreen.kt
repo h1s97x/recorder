@@ -68,6 +68,7 @@ import com.zenkit.recorder.domain.recording.PlaybackSpeed
 import com.zenkit.recorder.domain.recording.RecordingFormatter
 import com.zenkit.recorder.ui.CircleActionButton
 import com.zenkit.recorder.ui.DeleteRecordingDialog
+import com.zenkit.recorder.ui.PlaybackWaveform
 import com.zenkit.recorder.ui.RecorderIcon
 import com.zenkit.recorder.ui.RecorderIconButton
 import com.zenkit.recorder.ui.RecorderIconImage
@@ -189,6 +190,15 @@ fun PlayerScreen(
                         color = scheme.error,
                     )
                 } else {
+                    PlaybackWaveform(
+                        levels = state.waveform,
+                        progress = progress,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp),
+                        contentDescription = stringResource(R.string.files_action_waveform),
+                    )
+                    Spacer(Modifier.height(14.dp))
                     Slider(
                         value = progress,
                         onValueChange = { dragProgress = it },

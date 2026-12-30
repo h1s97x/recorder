@@ -8,6 +8,8 @@ import com.zenkit.recorder.domain.recording.PlaybackSpeed
 import com.zenkit.recorder.domain.recording.Recording
 import com.zenkit.recorder.domain.recording.RecordingRepository
 import com.zenkit.recorder.domain.recording.RenameResult
+import com.zenkit.recorder.domain.recording.Waveform
+import com.zenkit.recorder.domain.recording.WaveformSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -30,6 +32,7 @@ data class PlayerUiState(
     val completed: Boolean = false,
     val loadFailed: Boolean = false,
     val dialog: PlayerDialog? = null,
+    val waveform: List<Float> = emptyList(),
 )
 
 /** Playback screen state holder: play/pause, seek, speed, rename and delete for one recording. */
@@ -38,12 +41,14 @@ class PlayerViewModel(
     private val player: AudioPlayer,
     private val autoPlay: Boolean = true,
     private val speedStore: PlaybackSpeedStore? = null,
+    private val waveformSource: WaveformSource? = null,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(PlayerUiState())
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
 
     private var tickerJob: Job? = null
+    private var waveformJob: Job? = null
 
     init {
         player.onCompletion = { onPlaybackCompleted() }
@@ -54,8 +59,14 @@ class PlayerViewModel(
     fun open(recording: Recording) {
         tickerJob?.cancel()
         tickerJob = null
+        waveformJob?.cancel()
+        waveformJob = null
         player.release()
-        _state.value = PlayerUiState(recording = recording, durationMs = recording.durationMs)
+        _state.value = PlayerUiState(
+            recording = recording,
+            durationMs = recording.durationMs,
+            waveform = Waveform.placeholder(recording.fileName),
+        )
         try {
             player.load(recording.filePath)
         } catch (_: Throwable) {
@@ -67,6 +78,7 @@ class PlayerViewModel(
         val speed = runCatching { speedStore?.load() }.getOrNull() ?: PlaybackSpeed.X1
         player.setSpeed(speed.rate)
         _state.update { it.copy(durationMs = duration, speed = speed) }
+        loadWaveform(recording.fileName)
         if (autoPlay) startPlayback()
         startTicker()
     }
@@ -159,6 +171,8 @@ class PlayerViewModel(
     fun close() {
         tickerJob?.cancel()
         tickerJob = null
+        waveformJob?.cancel()
+        waveformJob = null
         player.release()
         _state.value = PlayerUiState()
     }
@@ -185,6 +199,25 @@ class PlayerViewModel(
                 it.copy(isPlaying = true, completed = false)
             } else {
                 it
+            }
+        }
+    }
+
+    /** Replaces the placeholder bars with the persisted recording-time waveform when one exists. */
+    private fun loadWaveform(fileName: String) {
+        waveformJob?.cancel()
+        waveformJob = null
+        val source = waveformSource ?: return
+        waveformJob = viewModelScope.launch {
+            val levels = try {
+                source.load(fileName)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Throwable) {
+                null
+            }
+            if (!levels.isNullOrEmpty() && _state.value.recording?.fileName == fileName) {
+                _state.update { it.copy(waveform = levels) }
             }
         }
     }

@@ -438,6 +438,29 @@ class FileRecordingStoreTest {
         assertNotEquals(callerThread, openThread, "blocking stream copy must not run on the caller thread")
     }
 
+    @Test
+    fun delete_removesSidecarAndKeepsAudioLibraryClean() = runTest {
+        writeRecording("带波形.m4a")
+        WaveformSidecar.write(dir, "带波形.m4a", listOf(0.2f, 0.8f))
+
+        assertTrue(store().delete("带波形.m4a"))
+
+        assertFalse(File(dir, "带波形.m4a").exists())
+        assertFalse(WaveformSidecar.fileFor(dir, "带波形.m4a").exists())
+    }
+
+    @Test
+    fun rename_movesWaveformSidecarAlongsideAudio() = runTest {
+        writeRecording("旧名.m4a")
+        WaveformSidecar.write(dir, "旧名.m4a", listOf(0.4f, 0.9f))
+
+        val result = store().rename("旧名.m4a", "新名")
+
+        assertIs<RenameResult.Success>(result)
+        assertNull(WaveformSidecar.read(dir, "旧名.m4a"))
+        assertEquals(listOf(0.4f, 0.9f), WaveformSidecar.read(dir, "新名.m4a"))
+    }
+
     private fun assertInvalid(expected: NameError, result: RenameResult) {
         val invalid = assertIs<RenameResult.Invalid>(result, "expected Invalid($expected) but was $result")
         val validation = NameValidation.Invalid(expected)
