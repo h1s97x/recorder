@@ -12,6 +12,7 @@ The format is based on Keep a Changelog.
 
 - 版本号 `0.0.2` → `0.0.3`（`VERSION_CODE=3`），新增 `fastlane/metadata/android/zh-CN/changelogs/3.txt` 与 `en-US/changelogs/3.txt`，同步更新 `README.md` 与 `TODO.md`。
 - 本版本汇总竞品对标第二轮：设置页（录音质量 / 单条时长上限）、播放页波形横向滚动、录音列表多选与批量删除三项改动。
+- 验证：2026-12-31 构建校验通过——`:app:testDebugUnitTest` 378 项通过（新增 23 项，0 失败 / 跳过）、`:app:assembleDebug` 成功（debug APK 11,206,782 字节）、`:app:ktlintCheck` 通过，`verifyReleaseMetadata` 输出 `Release metadata OK: 0.0.3 (3), 149 zh/en strings in sync, fastlane metadata for zh-CN/en-US present, CHANGELOG sections present`；按要求本轮未启动模拟器 / 真机，运行期验收项见 `TODO.md` 与 `docs/MANUAL_ACCEPTANCE.md` 第 18–20 节。
 
 ### Added
 
