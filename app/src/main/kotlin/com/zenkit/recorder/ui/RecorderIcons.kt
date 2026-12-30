@@ -78,6 +78,7 @@ enum class RecorderIcon {
     EXPORT,
     MARK,
     TRIM,
+    SETTINGS,
 }
 
 /** Hand-drawn icons on a 24dp grid so the app does not need the extended icon pack. */
@@ -266,6 +267,15 @@ fun RecorderIconImage(
             RecorderIcon.TRIM -> {
                 polyline(7.2f, 4.2f, 7.2f, 16.8f, 19.8f, 16.8f)
                 polyline(4.2f, 7.2f, 16.8f, 7.2f, 16.8f, 19.8f)
+            }
+
+            RecorderIcon.SETTINGS -> {
+                line(4.5f, 7f, 19.5f, 7f)
+                line(4.5f, 12f, 19.5f, 12f)
+                line(4.5f, 17f, 19.5f, 17f)
+                drawCircle(tint, 2.3f * unit, p(9f, 7f))
+                drawCircle(tint, 2.3f * unit, p(15f, 12f))
+                drawCircle(tint, 2.3f * unit, p(10f, 17f))
             }
         }
     }

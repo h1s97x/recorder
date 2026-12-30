@@ -5,8 +5,11 @@ import android.media.MediaRecorder
 import android.os.Build
 import java.io.File
 
-/** MediaRecorder implementation writing mono AAC (44.1 kHz, 128 kbps) into an MPEG-4 container. */
-class AndroidMediaRecorderEngine(private val context: Context) : AudioRecorderEngine {
+/** MediaRecorder implementation writing mono AAC (44.1 kHz, configurable bit rate) into an MPEG-4 container. */
+class AndroidMediaRecorderEngine(
+    private val context: Context,
+    private val bitRate: Int = BIT_RATE,
+) : AudioRecorderEngine {
 
     private var recorder: MediaRecorder? = null
 
@@ -18,7 +21,7 @@ class AndroidMediaRecorderEngine(private val context: Context) : AudioRecorderEn
             mr.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
             mr.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
             mr.setAudioSamplingRate(SAMPLE_RATE)
-            mr.setAudioEncodingBitRate(BIT_RATE)
+            mr.setAudioEncodingBitRate(bitRate)
             mr.setOutputFile(outputPath)
             mr.prepare()
             mr.start()

@@ -24,6 +24,7 @@ import com.zenkit.recorder.domain.recording.RecordingClock
 import com.zenkit.recorder.domain.recording.RecordingClockState
 import com.zenkit.recorder.domain.recording.RecordingDraft
 import com.zenkit.recorder.domain.recording.RecordingMarkers
+import com.zenkit.recorder.domain.recording.RecordingSettings
 import com.zenkit.recorder.domain.recording.Waveform
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -55,6 +56,7 @@ class RecordingService : Service() {
     private var lastNotifiedStatus: RecorderStatus? = null
     private var pausedByFocusLoss = false
     private var finishing = false
+    private var durationLimitMs = 0L
     private val markers = mutableListOf<Long>()
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -90,7 +92,9 @@ class RecordingService : Service() {
             return
         }
 
-        val repository = (application as RecorderApplication).container.repository
+        val container = (application as RecorderApplication).container
+        val settings = runCatching { container.recordingSettingsStore.load() }.getOrDefault(RecordingSettings())
+        val repository = container.repository
         val newDraft = runCatching { repository.createDraft(System.currentTimeMillis()) }.getOrNull()
         if (newDraft == null) {
             RecorderController.update {
@@ -100,7 +104,7 @@ class RecordingService : Service() {
             stopSelf()
             return
         }
-        val newEngine: AudioRecorderEngine = AndroidMediaRecorderEngine(applicationContext)
+        val newEngine: AudioRecorderEngine = AndroidMediaRecorderEngine(applicationContext, settings.quality.bitRate)
         try {
             newEngine.start(newDraft.tempFilePath)
         } catch (_: Throwable) {
@@ -116,6 +120,7 @@ class RecordingService : Service() {
 
         engine = newEngine
         draft = newDraft
+        durationLimitMs = settings.durationLimit.durationMs
         clockState = RecordingClock.start(SystemClock.elapsedRealtime())
         waveform = emptyList()
         recordedWaveform.clear()
@@ -151,6 +156,12 @@ class RecordingService : Service() {
                     lastNotifiedSecond = second
                     lastNotifiedStatus = status
                     RecordingNotifier.update(this@RecordingService, status, elapsed, pausedByFocusLoss)
+                }
+                val limit = durationLimitMs
+                if (status != RecorderStatus.IDLE && limit > 0L && elapsed >= limit) {
+                    // Duration limit reached: stop and save like the user tapped stop.
+                    stopAndSave()
+                    return@launch
                 }
                 delay(SAMPLE_INTERVAL_MS)
             }

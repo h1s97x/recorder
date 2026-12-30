@@ -6,6 +6,7 @@
     <!-- 底部导航 -->
     <string name="tab_recorder">录音</string>
     <string name="tab_files">文件</string>
+    <string name="tab_settings">设置</string>
 
     <!-- 录音页 -->
     <string name="recorder_title">录音机</string>
@@ -146,4 +147,19 @@
     <!-- 剩余存储提示 -->
     <string name="recorder_storage_available">可用存储 %1$s</string>
     <string name="recorder_storage_low">存储空间不足（剩余 %1$s），请清理后再录音</string>
+
+    <!-- 设置 -->
+    <string name="settings_title">设置</string>
+    <string name="settings_section_recording">录音</string>
+    <string name="settings_quality_title">录音质量</string>
+    <string name="settings_quality_hint">仅对之后新录制的录音生效</string>
+    <string name="settings_quality_standard">标准 128 kbps</string>
+    <string name="settings_quality_high">高音质 192 kbps</string>
+    <string name="settings_duration_title">单条时长上限</string>
+    <string name="settings_duration_hint">到达上限后自动结束并保存</string>
+    <string name="settings_duration_unlimited">不限</string>
+    <string name="settings_duration_minutes">%1$d 分钟</string>
+    <string name="settings_section_about">关于</string>
+    <string name="settings_version">版本</string>
+    <string name="settings_privacy_note">所有录音仅保存在本机应用专属目录，应用不联网，也不会上传任何数据。</string>
 </resources>

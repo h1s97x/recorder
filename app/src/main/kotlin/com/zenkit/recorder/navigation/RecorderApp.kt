@@ -55,6 +55,8 @@ import com.zenkit.recorder.player.PlayerViewModel
 import com.zenkit.recorder.recorder.RecorderScreen
 import com.zenkit.recorder.recorder.RecorderViewModel
 import com.zenkit.recorder.recorder.messageRes
+import com.zenkit.recorder.settings.SettingsScreen
+import com.zenkit.recorder.settings.SettingsViewModel
 import com.zenkit.recorder.ui.FloatingCapsuleNav
 import com.zenkit.recorder.ui.PendingRecoveryDialog
 import com.zenkit.recorder.ui.rememberAudioPermissionState
@@ -95,6 +97,13 @@ fun RecorderApp(
                     waveformSource = container.waveformSource,
                     markerSource = container.markerSource,
                 )
+            }
+        },
+    )
+    val settingsViewModel: SettingsViewModel = viewModel(
+        factory = viewModelFactory {
+            initializer {
+                SettingsViewModel(container.recordingSettingsStore)
             }
         },
     )
@@ -199,6 +208,7 @@ fun RecorderApp(
                                 onMessage = showMessage,
                                 onMessageText = showText,
                             )
+                            RecorderTab.SETTINGS -> SettingsScreen(viewModel = settingsViewModel)
                         }
                     }
                     FloatingCapsuleNav(
