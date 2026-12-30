@@ -22,6 +22,9 @@ object RecordingNaming {
     /** Extensions accepted in the recording library (recorded `.m4a` plus imported audio). */
     val AUDIO_EXTENSIONS = listOf(".m4a", ".mp3", ".wav", ".ogg", ".flac", ".aac", ".amr", ".opus", ".3gp")
 
+    /** Extensions the trimmer can cut without re-encoding (AAC in MPEG-4 plus PCM WAV). */
+    val TRIMMABLE_EXTENSIONS = listOf(".m4a", ".wav")
+
     private val ILLEGAL_CHARS = setOf('/', '\\', ':', '*', '?', '"', '<', '>', '|')
     private val STAMP_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", Locale.ROOT)
 
@@ -38,6 +41,12 @@ object RecordingNaming {
     fun isAudioFile(fileName: String): Boolean {
         val lower = fileName.lowercase()
         return AUDIO_EXTENSIONS.any { lower.endsWith(it) }
+    }
+
+    /** Whether the trimmer accepts [fileName] (case-insensitive extension match). */
+    fun isTrimmable(fileName: String): Boolean {
+        val lower = fileName.lowercase()
+        return TRIMMABLE_EXTENSIONS.any { lower.endsWith(it) }
     }
 
     /** Extension of a library file (lowercased), falling back to [EXTENSION] for unknown names. */

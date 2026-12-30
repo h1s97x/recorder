@@ -5,15 +5,24 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import com.zenkit.recorder.domain.recording.AudioTrimmer
+import com.zenkit.recorder.domain.recording.WavFormat
 import java.io.File
 import java.nio.ByteBuffer
 
 /**
- * Trims an M4A/AAC recording without re-encoding: the first audio track's samples inside
- * `[startMs, endMs]` are copied into a fresh MPEG-4 container with timestamps re-based to zero.
+ * Trims a recording without re-encoding. M4A/AAC files have the first audio track's samples
+ * inside `[startMs, endMs]` copied into a fresh MPEG-4 container with timestamps re-based to
+ * zero; PCM WAV files are sliced at sample-frame boundaries with a rewritten canonical header.
  */
 class AndroidAudioTrimmer : AudioTrimmer {
-    override fun trim(source: File, startMs: Long, endMs: Long, target: File): Boolean {
+    override fun trim(source: File, startMs: Long, endMs: Long, target: File): Boolean =
+        if (source.name.endsWith(".wav", ignoreCase = true)) {
+            WavFormat.slice(source, startMs, endMs, target)
+        } else {
+            trimM4a(source, startMs, endMs, target)
+        }
+
+    private fun trimM4a(source: File, startMs: Long, endMs: Long, target: File): Boolean {
         val startUs = startMs.coerceAtLeast(0L) * 1000L
         val endUs = endMs.coerceAtLeast(0L) * 1000L
         if (endUs <= startUs) return false

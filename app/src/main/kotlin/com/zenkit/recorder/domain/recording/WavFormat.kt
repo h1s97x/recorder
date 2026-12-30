@@ -36,6 +36,7 @@ object WavFormat {
 
     private const val MAX_RIFF_PAYLOAD = 0xFFFF_FFFFL - 36L
     private const val MAX_CHUNKS = 64
+    private const val COPY_BUFFER_BYTES = 64 * 1024
     private val RIFF = "RIFF".toByteArray(Charsets.US_ASCII)
     private val WAVE = "WAVE".toByteArray(Charsets.US_ASCII)
     private val FMT = "fmt ".toByteArray(Charsets.US_ASCII)
@@ -85,6 +86,52 @@ object WavFormat {
 
     /** Playing time of a PCM WAV file in milliseconds; 0 when unreadable. */
     fun durationMs(file: File): Long = parse(file)?.durationMs() ?: 0L
+
+    /**
+     * Writes the `[startMs, endMs]` range of a PCM WAV [source] into a fresh canonical WAV
+     * [target] without re-encoding. Boundaries are snapped to sample-frame multiples and clamped
+     * to the data chunk. Returns false for non-PCM/unreadable sources, empty selections or I/O
+     * errors.
+     */
+    fun slice(source: File, startMs: Long, endMs: Long, target: File): Boolean = try {
+        val info = parse(source)
+        if (info == null || info.blockAlign <= 0 || info.byteRate <= 0) {
+            false
+        } else {
+            val frameBytes = info.blockAlign.toLong()
+            val byteRate = info.byteRate.toLong()
+            val from = alignDown(startMs.coerceAtLeast(0L) * byteRate / 1000L, frameBytes)
+                .coerceIn(0L, info.dataSize)
+            val to = alignDown(endMs.coerceAtLeast(0L) * byteRate / 1000L, frameBytes)
+                .coerceIn(0L, info.dataSize)
+            if (to <= from) false else copySlice(source, info, from, to, target)
+        }
+    } catch (_: Throwable) {
+        false
+    }
+
+    private fun alignDown(bytes: Long, frameBytes: Long): Long = bytes / frameBytes * frameBytes
+
+    private fun copySlice(source: File, info: WavInfo, from: Long, to: Long, target: File): Boolean {
+        val length = to - from
+        if (length <= 0L || length > MAX_RIFF_PAYLOAD) return false
+        val header = header(length, info.sampleRate, info.channels, info.bitsPerSample)
+        RandomAccessFile(source, "r").use { input ->
+            target.outputStream().buffered(COPY_BUFFER_BYTES).use { output ->
+                output.write(header)
+                input.seek(info.dataOffset + from)
+                val buffer = ByteArray(COPY_BUFFER_BYTES)
+                var remaining = length
+                while (remaining > 0L) {
+                    val read = input.read(buffer, 0, minOf(remaining, buffer.size.toLong()).toInt())
+                    if (read <= 0) return false
+                    output.write(buffer, 0, read)
+                    remaining -= read
+                }
+            }
+        }
+        return target.length() == HEADER_SIZE + length
+    }
 
     private fun parse(raf: RandomAccessFile): WavInfo? {
         val length = raf.length()

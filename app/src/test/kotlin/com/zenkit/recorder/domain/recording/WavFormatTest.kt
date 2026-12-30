@@ -8,8 +8,11 @@ import java.nio.file.Files
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class WavFormatTest {
 
@@ -225,5 +228,66 @@ class WavFormatTest {
             )
         }
         assertNull(WavFormat.parse(truncatedFmt))
+    }
+
+    @Test
+    fun slice_writesCanonicalHeaderAndCopiesFrameAlignedRange() {
+        val data = ByteArray(176_400) { (it % 251).toByte() }
+        val source = File(dir, "two-seconds.wav").apply {
+            writeBytes(WavFormat.header(data.size.toLong(), 44_100) + data)
+        }
+        val target = File(dir, "clip.wav")
+
+        assertTrue(WavFormat.slice(source, 500L, 1_500L, target))
+
+        val info = WavFormat.parse(target)
+        assertEquals(44_100, info?.sampleRate)
+        assertEquals(1, info?.channels)
+        assertEquals(16, info?.bitsPerSample)
+        assertEquals(88_200L, info?.dataSize)
+        assertEquals(1_000L, info?.durationMs())
+        assertEquals(WavFormat.HEADER_SIZE + 88_200L, target.length())
+        val bytes = target.readBytes()
+        assertEquals("RIFF", String(bytes, 0, 4, Charsets.US_ASCII))
+        assertContentEquals(data.copyOfRange(44_100, 44_100 + 88_200), bytes.copyOfRange(44, bytes.size))
+        assertEquals(WavFormat.HEADER_SIZE + 176_400, source.length().toInt(), "source is untouched")
+    }
+
+    @Test
+    fun slice_snapsToSampleFramesPreservesStereoAndClampsToData() {
+        val data = ByteArray(3_200) { (it % 127).toByte() }
+        val source = File(dir, "stereo.wav").apply {
+            writeBytes(riff("fmt " to fmtChunk(channels = 2, sampleRate = 8_000, bits = 16), "data" to data))
+        }
+
+        val half = File(dir, "half.wav")
+        assertTrue(WavFormat.slice(source, 0L, 50L, half))
+        val halfInfo = WavFormat.parse(half)
+        assertEquals(2, halfInfo?.channels)
+        assertEquals(4, halfInfo?.blockAlign)
+        assertEquals(1_600L, halfInfo?.dataSize)
+        assertEquals(50L, halfInfo?.durationMs())
+
+        val odd = File(dir, "odd.wav")
+        assertTrue(WavFormat.slice(source, 1L, 3L, odd))
+        assertEquals(64L, WavFormat.parse(odd)?.dataSize, "1 ms = 32 bytes, 3 ms = 96 bytes")
+
+        val tail = File(dir, "tail.wav")
+        assertTrue(WavFormat.slice(source, 99L, 500L, tail))
+        assertEquals(32L, WavFormat.parse(tail)?.dataSize, "end beyond the data chunk is clamped")
+    }
+
+    @Test
+    fun slice_rejectsNonPcmEmptySelectionsAndMissingFiles() {
+        val source = File(dir, "tone.wav").apply {
+            writeBytes(WavFormat.header(8_820L, 44_100) + ByteArray(8_820))
+        }
+        val target = File(dir, "out.wav")
+
+        assertFalse(WavFormat.slice(File(dir, "missing.wav"), 0L, 50L, target))
+        assertFalse(WavFormat.slice(source, 0L, 0L, target))
+        assertFalse(WavFormat.slice(source, 80L, 20L, target))
+        assertFalse(WavFormat.slice(File(dir, "notes.wav").apply { writeText("plain text") }, 0L, 50L, target))
+        assertFalse(target.exists(), "rejected slices leave no target file")
     }
 }

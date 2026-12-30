@@ -124,7 +124,7 @@
     <string name="trim_cancel">Cancel</string>
     <string name="trim_default_suffix">Trimmed</string>
     <string name="trim_too_short">Selection is too short (at least 1 second)</string>
-    <string name="trim_unsupported">Only M4A recordings can be trimmed</string>
+    <string name="trim_unsupported">Only M4A or PCM WAV recordings can be trimmed</string>
     <string name="trim_failed">Couldn’t trim the recording. Please try again.</string>
     <string name="trim_success">Trimmed copy saved</string>
 

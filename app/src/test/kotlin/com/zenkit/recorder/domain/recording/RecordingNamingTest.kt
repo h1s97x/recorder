@@ -4,6 +4,7 @@ import java.time.Instant
 import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -58,6 +59,16 @@ class RecordingNamingTest {
         assertEquals(false, RecordingNaming.isAudioFile("note.txt"))
         assertEquals(false, RecordingNaming.isAudioFile("track.m4a.part"))
         assertEquals(false, RecordingNaming.isAudioFile("mp3"))
+    }
+
+    @Test
+    fun isTrimmable_acceptsM4aAndWavOnly() {
+        assertTrue(RecordingNaming.isTrimmable("录音.m4a"))
+        assertTrue(RecordingNaming.isTrimmable("无损.WAV"))
+        assertFalse(RecordingNaming.isTrimmable("导入.mp3"))
+        assertFalse(RecordingNaming.isTrimmable("clip.flac"))
+        assertFalse(RecordingNaming.isTrimmable("m4a"))
+        assertFalse(RecordingNaming.isTrimmable("notes.txt"))
     }
 
     @Test

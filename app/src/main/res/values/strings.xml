@@ -124,7 +124,7 @@
     <string name="trim_cancel">取消</string>
     <string name="trim_default_suffix">剪辑</string>
     <string name="trim_too_short">选区太短（至少 1 秒）</string>
-    <string name="trim_unsupported">仅支持裁剪 M4A 录音</string>
+    <string name="trim_unsupported">仅支持裁剪 M4A 或 PCM WAV 录音</string>
     <string name="trim_failed">裁剪失败，请重试</string>
     <string name="trim_success">已生成裁剪文件</string>
 

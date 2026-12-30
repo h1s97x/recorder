@@ -8,6 +8,7 @@ import com.zenkit.recorder.domain.recording.RecordingNaming
 import com.zenkit.recorder.domain.recording.RenameResult
 import com.zenkit.recorder.domain.recording.TrimError
 import com.zenkit.recorder.domain.recording.TrimResult
+import com.zenkit.recorder.domain.recording.WavFormat
 import com.zenkit.recorder.domain.recording.Waveform
 import kotlinx.coroutines.test.runTest
 import java.io.ByteArrayInputStream
@@ -734,6 +735,57 @@ class FileRecordingStoreTest {
         assertFalse(File(dir, "会议 (剪辑).m4a.part").exists())
         assertTrue(File(dir, "会议.m4a").isFile)
         assertEquals(listOf("会议.m4a"), dir.listFiles()!!.map { it.name })
+    }
+
+    @Test
+    fun trim_wav_slicesPcmWithRealCutterAndKeepsExtension() = runTest {
+        val data = ByteArray(176_400) { (it % 251).toByte() }
+        File(dir, "录音.wav").writeBytes(WavFormat.header(data.size.toLong(), 44_100) + data)
+        val cutter = AudioTrimmer { source, startMs, endMs, target ->
+            WavFormat.slice(source, startMs, endMs, target)
+        }
+        val store = FileRecordingStore(
+            dir,
+            durationProbe = { WavFormat.durationMs(it) },
+            trimmer = cutter,
+        )
+
+        val result = store.trim("录音.wav", 500L, 1_500L)
+
+        val success = assertIs<TrimResult.Success>(result)
+        assertEquals("录音 (剪辑)", success.recording.title)
+        assertEquals("录音 (剪辑).wav", success.recording.fileName)
+        assertEquals(44L + 88_200L, success.recording.sizeBytes)
+        assertEquals(1_000L, success.recording.durationMs)
+        val output = File(dir, "录音 (剪辑).wav")
+        val info = WavFormat.parse(output)
+        assertEquals(44_100, info?.sampleRate)
+        assertEquals(88_200L, info?.dataSize)
+        assertEquals(1_000L, info?.durationMs())
+        assertContentEquals(
+            data.copyOfRange(44_100, 44_100 + 88_200),
+            output.readBytes().copyOfRange(44, output.length().toInt()),
+        )
+        assertFalse(File(dir, "录音 (剪辑).wav.part").exists())
+        assertEquals(44L + 176_400L, File(dir, "录音.wav").length(), "original is kept")
+    }
+
+    @Test
+    fun trim_pcmWav_acceptsUppercaseExtensionAndRejectsOtherImportedFormats() = runTest {
+        writeRecording("备份.WAV", bytes = 100)
+
+        val success = assertIs<TrimResult.Success>(trimStore(FakeTrimmer()).trim("备份.WAV", 1_000L, 5_000L))
+
+        assertEquals("备份 (剪辑)", success.recording.title)
+        assertEquals("备份 (剪辑).wav", success.recording.fileName)
+        assertTrue(File(dir, "备份 (剪辑).wav").isFile)
+        assertTrue(File(dir, "备份.WAV").isFile, "original is preserved")
+
+        writeRecording("旧.flac")
+        assertEquals(
+            TrimResult.Invalid(TrimError.UNSUPPORTED_FORMAT),
+            trimStore(FakeTrimmer()).trim("旧.flac", 0L, 2_000L),
+        )
     }
 
     @Test

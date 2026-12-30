@@ -153,7 +153,7 @@ class FileRecordingStore(
         if (!isLibraryFileName(fileName)) return@withContext TrimResult.Invalid(TrimError.NOT_FOUND)
         val source = File(dir, fileName)
         if (!source.isFile) return@withContext TrimResult.Invalid(TrimError.NOT_FOUND)
-        if (!fileName.lowercase().endsWith(RecordingNaming.EXTENSION)) {
+        if (!RecordingNaming.isTrimmable(fileName)) {
             return@withContext TrimResult.Invalid(TrimError.UNSUPPORTED_FORMAT)
         }
         val cutter = trimmer ?: return@withContext TrimResult.Failed
@@ -165,7 +165,8 @@ class FileRecordingStore(
         }
         val base = RecordingNaming.titleFor(fileName)
         val title = RecordingNaming.trimTitle(base, trimSuffix, existingTitles())
-        val target = File(dir, RecordingNaming.fileNameFor(title, RecordingNaming.EXTENSION))
+        val extension = RecordingNaming.extensionFor(fileName)
+        val target = File(dir, RecordingNaming.fileNameFor(title, extension))
         if (target.exists()) return@withContext TrimResult.Failed
         val temp = File(dir, "${target.name}$TEMP_SUFFIX")
         val ok = try {
