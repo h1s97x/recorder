@@ -17,6 +17,8 @@ data class RecorderUiState(
     val error: RecorderError? = null,
     /** True while paused because another app took audio focus; shows a prompt until the user resumes. */
     val pausedByFocusLoss: Boolean = false,
+    /** Marker (bookmark) positions in milliseconds for the current session, sorted. */
+    val markers: List<Long> = emptyList(),
 )
 
 /**

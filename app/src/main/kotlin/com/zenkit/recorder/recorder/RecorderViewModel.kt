@@ -19,6 +19,9 @@ class RecorderViewModel : ViewModel() {
 
     fun stop(context: Context) = RecordingService.stop(context.applicationContext)
 
+    /** Adds a marker at the current recording position (ignored while idle). */
+    fun mark(context: Context) = RecordingService.mark(context.applicationContext)
+
     fun consumeSaved() = RecorderController.consumeSaved()
 
     fun consumeError() = RecorderController.consumeError()

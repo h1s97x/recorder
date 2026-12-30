@@ -17,11 +17,13 @@ import androidx.core.content.ContextCompat
 import com.zenkit.recorder.RecorderApplication
 import com.zenkit.recorder.data.AndroidMediaRecorderEngine
 import com.zenkit.recorder.data.AudioRecorderEngine
+import com.zenkit.recorder.data.MarkerSidecar
 import com.zenkit.recorder.data.WaveformSidecar
 import com.zenkit.recorder.domain.recording.RecorderStatus
 import com.zenkit.recorder.domain.recording.RecordingClock
 import com.zenkit.recorder.domain.recording.RecordingClockState
 import com.zenkit.recorder.domain.recording.RecordingDraft
+import com.zenkit.recorder.domain.recording.RecordingMarkers
 import com.zenkit.recorder.domain.recording.Waveform
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +55,7 @@ class RecordingService : Service() {
     private var lastNotifiedStatus: RecorderStatus? = null
     private var pausedByFocusLoss = false
     private var finishing = false
+    private val markers = mutableListOf<Long>()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -62,6 +65,7 @@ class RecordingService : Service() {
             ACTION_PAUSE -> pauseRecording()
             ACTION_RESUME -> resumeRecording()
             ACTION_TOGGLE -> togglePause()
+            ACTION_MARK -> markMoment()
             ACTION_STOP -> stopAndSave()
             else -> if (!RecordingClock.isActive(clockState)) stopSelf()
         }
@@ -115,6 +119,7 @@ class RecordingService : Service() {
         clockState = RecordingClock.start(SystemClock.elapsedRealtime())
         waveform = emptyList()
         recordedWaveform.clear()
+        markers.clear()
         lastNotifiedSecond = -1L
         lastNotifiedStatus = null
         pausedByFocusLoss = false
@@ -192,6 +197,18 @@ class RecordingService : Service() {
         }
     }
 
+    /** Adds a marker at the current position; works while recording or paused, ignored when idle. */
+    private fun markMoment() {
+        if (clockState.status == RecorderStatus.IDLE) return
+        val elapsed = RecordingClock.elapsed(clockState, SystemClock.elapsedRealtime())
+        val updated = RecordingMarkers.add(markers, elapsed)
+        if (updated == markers) return
+        markers.clear()
+        markers.addAll(updated)
+        val snapshot = markers.toList()
+        RecorderController.update { it.copy(markers = snapshot) }
+    }
+
     private fun stopAndSave() {
         if (finishing) return
         if (!RecordingClock.isActive(clockState) && engine == null && draft == null) {
@@ -234,11 +251,15 @@ class RecordingService : Service() {
             if (valid) {
                 if (target.exists()) {
                     target.delete()
-                    target.parentFile?.let { WaveformSidecar.delete(it, target.name) }
+                    target.parentFile?.let {
+                        WaveformSidecar.delete(it, target.name)
+                        MarkerSidecar.delete(it, target.name)
+                    }
                 }
                 if (temp.renameTo(target)) {
                     savedTitle = currentDraft.title
                     saveWaveform(target)
+                    saveMarkers(target, markers.toList())
                 } else {
                     temp.delete()
                     error = RecorderError.STOP_FAILED
@@ -254,6 +275,7 @@ class RecordingService : Service() {
         pausedByFocusLoss = false
         waveform = emptyList()
         recordedWaveform.clear()
+        markers.clear()
         RecorderController.update {
             it.copy(
                 status = RecorderStatus.IDLE,
@@ -262,6 +284,7 @@ class RecordingService : Service() {
                 savedTitle = savedTitle,
                 error = error,
                 pausedByFocusLoss = false,
+                markers = emptyList(),
             )
         }
         stopForegroundCompat()
@@ -286,6 +309,7 @@ class RecordingService : Service() {
                 val temp = File(d.tempFilePath)
                 if (temp.isFile && temp.length() > 0L) {
                     saveWaveform(temp)
+                    saveMarkers(temp, markers.toList())
                 } else {
                     temp.delete()
                 }
@@ -293,12 +317,13 @@ class RecordingService : Service() {
         }
         draft = null
         recordedWaveform.clear()
+        markers.clear()
         abandonAudioFocus()
         releaseWakeLock()
         if (RecordingClock.isActive(clockState)) {
             clockState = RecordingClock.stop(clockState, SystemClock.elapsedRealtime())
             RecorderController.update {
-                it.copy(status = RecorderStatus.IDLE, elapsedMs = 0L, waveform = emptyList())
+                it.copy(status = RecorderStatus.IDLE, elapsedMs = 0L, waveform = emptyList(), markers = emptyList())
             }
         }
         scope.cancel()
@@ -310,6 +335,13 @@ class RecordingService : Service() {
         val dir = target.parentFile ?: return
         val levels = Waveform.downsample(recordedWaveform, Waveform.DEFAULT_CAPACITY)
         WaveformSidecar.write(dir, target.name, levels)
+    }
+
+    /** Persists markers next to the audio file (for a `.part` draft, keyed by its temp name). */
+    private fun saveMarkers(target: File, saved: List<Long>) {
+        if (saved.isEmpty()) return
+        val dir = target.parentFile ?: return
+        MarkerSidecar.write(dir, target.name, saved)
     }
 
     private fun pushNotification(status: RecorderStatus, elapsedMs: Long, force: Boolean = false) {
@@ -381,6 +413,7 @@ class RecordingService : Service() {
         const val ACTION_PAUSE = "com.zenkit.recorder.action.PAUSE"
         const val ACTION_RESUME = "com.zenkit.recorder.action.RESUME"
         const val ACTION_TOGGLE = "com.zenkit.recorder.action.TOGGLE"
+        const val ACTION_MARK = "com.zenkit.recorder.action.MARK"
         const val ACTION_STOP = "com.zenkit.recorder.action.STOP"
 
         private const val SAMPLE_INTERVAL_MS = 80L
@@ -405,6 +438,8 @@ class RecordingService : Service() {
         fun resume(context: Context) = send(context, ACTION_RESUME)
 
         fun toggle(context: Context) = send(context, ACTION_TOGGLE)
+
+        fun mark(context: Context) = send(context, ACTION_MARK)
 
         fun stop(context: Context) = send(context, ACTION_STOP)
 

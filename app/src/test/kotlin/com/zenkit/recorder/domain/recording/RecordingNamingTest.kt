@@ -305,4 +305,28 @@ class RecordingNamingTest {
         assertEquals(fallback, RecordingNaming.importTitle("会议\n纪要.mp3", ts, shanghai, prefix = "Imported"))
         assertEquals(fallback, RecordingNaming.importTitle("CON?.mp3", ts, shanghai, prefix = "Imported"))
     }
+
+    @Test
+    fun trimTitle_usesSuffixAndNumbersDuplicates() {
+        assertEquals("会议 (剪辑)", RecordingNaming.trimTitle("会议", "剪辑", emptySet()))
+        assertEquals("会议 (剪辑 2)", RecordingNaming.trimTitle("会议", "剪辑", setOf("会议 (剪辑)")))
+        assertEquals(
+            "会议 (剪辑 3)",
+            RecordingNaming.trimTitle("会议", "剪辑", setOf("会议 (剪辑)", "会议 (剪辑 2)")),
+        )
+        assertEquals("Meeting (Trimmed)", RecordingNaming.trimTitle("Meeting", "Trimmed", setOf("Meeting")))
+    }
+
+    @Test
+    fun trimTitle_keepsResultWithinMaximumLength() {
+        val base = "长".repeat(RecordingNaming.MAX_TITLE_LENGTH)
+        val first = RecordingNaming.trimTitle(base, "剪辑", emptySet())
+        assertTrue(first.length <= RecordingNaming.MAX_TITLE_LENGTH)
+        assertTrue(first.endsWith(" (剪辑)"))
+
+        val second = RecordingNaming.trimTitle(base, "剪辑", setOf(first))
+        assertTrue(second.length <= RecordingNaming.MAX_TITLE_LENGTH)
+        assertTrue(second.endsWith(" (剪辑 2)"))
+        assertTrue(second != first)
+    }
 }

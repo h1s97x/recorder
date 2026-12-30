@@ -1,10 +1,14 @@
 package com.zenkit.recorder.data
 
+import com.zenkit.recorder.domain.recording.AudioTrimmer
 import com.zenkit.recorder.domain.recording.NameError
 import com.zenkit.recorder.domain.recording.NameValidation
 import com.zenkit.recorder.domain.recording.PendingRecording
 import com.zenkit.recorder.domain.recording.RecordingNaming
 import com.zenkit.recorder.domain.recording.RenameResult
+import com.zenkit.recorder.domain.recording.TrimError
+import com.zenkit.recorder.domain.recording.TrimResult
+import com.zenkit.recorder.domain.recording.Waveform
 import kotlinx.coroutines.test.runTest
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -83,11 +87,11 @@ class FileRecordingStoreTest {
         writeRecording("a.m4a", modified = 2_000L)
         writeRecording("b.m4a", modified = 1_000L)
 
-        val failing = FileRecordingStore(dir) { throw IllegalStateException("broken") }.loadAll()
+        val failing = FileRecordingStore(dir, durationProbe = { throw IllegalStateException("broken") }).loadAll()
         assertEquals(2, failing.size)
         assertTrue(failing.all { it.durationMs == 0L })
 
-        val negative = FileRecordingStore(dir) { -50L }.loadAll()
+        val negative = FileRecordingStore(dir, durationProbe = { -50L }).loadAll()
         assertTrue(negative.all { it.durationMs == 0L })
     }
 
@@ -198,10 +202,10 @@ class FileRecordingStoreTest {
         writeRecording("二.m4a", modified = 2_000L)
         writeRecording("空.m4a", bytes = 0, modified = 3_000L)
         val probed = mutableListOf<String>()
-        val recordings = FileRecordingStore(dir) { file ->
+        val recordings = FileRecordingStore(dir, durationProbe = { file ->
             probed += file.name
             100L
-        }.loadAll()
+        }).loadAll()
 
         assertEquals(listOf("二", "一"), recordings.map { it.title })
         assertContentEquals(listOf("二.m4a", "一.m4a"), probed.sortedDescending(), "probe should skip empty files")
@@ -414,10 +418,10 @@ class FileRecordingStoreTest {
         writeRecording("探测.m4a", modified = 1_000L)
         val callerThread = Thread.currentThread().name
         var probeThread: String? = null
-        val recordings = FileRecordingStore(dir) { file ->
+        val recordings = FileRecordingStore(dir, durationProbe = { file ->
             probeThread = Thread.currentThread().name
             10L
-        }.loadAll()
+        }).loadAll()
 
         assertEquals(listOf("探测"), recordings.map { it.title })
         assertNotNull(probeThread)
@@ -548,6 +552,188 @@ class FileRecordingStoreTest {
         assertEquals("$base (2)", draft.title)
         assertEquals("$base (2).m4a", draft.fileName)
         assertTrue(File(dir, "$base.m4a.part").isFile, "leftover draft stays available for recovery")
+    }
+
+    @Test
+    fun rename_movesMarkerSidecarAlongsideAudio() = runTest {
+        writeRecording("旧名.m4a")
+        MarkerSidecar.write(dir, "旧名.m4a", listOf(1_000L, 4_500L))
+
+        val result = store().rename("旧名.m4a", "新名")
+
+        assertIs<RenameResult.Success>(result)
+        assertTrue(MarkerSidecar.read(dir, "旧名.m4a").isEmpty())
+        assertEquals(listOf(1_000L, 4_500L), MarkerSidecar.read(dir, "新名.m4a"))
+    }
+
+    @Test
+    fun delete_removesMarkerSidecar() = runTest {
+        writeRecording("有标记.m4a")
+        MarkerSidecar.write(dir, "有标记.m4a", listOf(2_000L))
+
+        assertTrue(store().delete("有标记.m4a"))
+
+        assertFalse(MarkerSidecar.fileFor(dir, "有标记.m4a").exists())
+    }
+
+    @Test
+    fun recoverDraft_movesMarkerSidecarAlongsideRecoveredAudio() = runTest {
+        writeRecording("录音_9.m4a.part", bytes = 20, modified = 2_000L)
+        MarkerSidecar.write(dir, "录音_9.m4a.part", listOf(500L, 2_500L))
+        val draft = store().pendingDrafts().single()
+
+        val restored = assertNotNull(store().recoverDraft(draft))
+
+        assertEquals("录音_9.m4a", restored.fileName)
+        assertTrue(MarkerSidecar.read(dir, "录音_9.m4a.part").isEmpty())
+        assertEquals(listOf(500L, 2_500L), MarkerSidecar.read(dir, "录音_9.m4a"))
+    }
+
+    @Test
+    fun discardDraft_deletesMarkerSidecarButKeepsLibraryMarkers() = runTest {
+        writeRecording("要清理.m4a", bytes = 8, modified = 1_000L)
+        MarkerSidecar.write(dir, "要清理.m4a", listOf(1_500L))
+        writeRecording("要清理.m4a.part", bytes = 16, modified = 2_000L)
+        MarkerSidecar.write(dir, "要清理.m4a.part", listOf(700L))
+        val draft = store().pendingDrafts().single()
+
+        assertTrue(store().discardDraft(draft))
+
+        assertFalse(MarkerSidecar.fileFor(dir, "要清理.m4a.part").exists())
+        assertEquals(listOf(1_500L), MarkerSidecar.read(dir, "要清理.m4a"))
+    }
+
+    private class FakeTrimmer(
+        var succeed: Boolean = true,
+        var error: Throwable? = null,
+        var bytes: Int = 24,
+    ) : AudioTrimmer {
+        val calls = mutableListOf<Triple<String, Long, Long>>()
+        val targets = mutableListOf<File>()
+
+        override fun trim(source: File, startMs: Long, endMs: Long, target: File): Boolean {
+            calls += Triple(source.name, startMs, endMs)
+            targets += target
+            error?.let { throw it }
+            if (!succeed) return false
+            target.writeBytes(ByteArray(bytes) { 2 })
+            return true
+        }
+    }
+
+    private fun trimStore(
+        trimmer: AudioTrimmer?,
+        probe: (File) -> Long = { 10_000L },
+        suffix: String = FileRecordingStore.DEFAULT_TRIM_SUFFIX,
+    ) = FileRecordingStore(dir, durationProbe = probe, trimmer = trimmer, trimSuffix = suffix)
+
+    @Test
+    fun trim_createsNamedCopyKeepsOriginalAndCleansTempFile() = runTest {
+        writeRecording("会议.m4a", bytes = 100, modified = 5_000L)
+        val levels = List(100) { it / 100f }
+        WaveformSidecar.write(dir, "会议.m4a", levels)
+        MarkerSidecar.write(dir, "会议.m4a", listOf(1_000L, 3_000L, 8_000L, 12_000L))
+        val trimmer = FakeTrimmer()
+
+        val result = trimStore(trimmer).trim("会议.m4a", 2_000L, 9_000L)
+
+        val success = assertIs<TrimResult.Success>(result)
+        assertEquals("会议 (剪辑)", success.recording.title)
+        assertEquals("会议 (剪辑).m4a", success.recording.fileName)
+        assertEquals(24L, success.recording.sizeBytes)
+        assertEquals(10_000L, success.recording.durationMs)
+        assertEquals(listOf(Triple("会议.m4a", 2_000L, 9_000L)), trimmer.calls)
+        assertEquals("会议 (剪辑).m4a.part", trimmer.targets.single().name)
+        assertFalse(trimmer.targets.single().exists(), "temp file is renamed into place")
+        assertTrue(File(dir, "会议.m4a").isFile, "original recording is preserved")
+        assertEquals(100L, File(dir, "会议.m4a").length())
+        val stored = Waveform.downsample(levels)
+        assertEquals(
+            Waveform.encode(stored),
+            Waveform.encode(WaveformSidecar.read(dir, "会议.m4a").orEmpty()),
+        )
+        assertEquals(listOf(1_000L, 3_000L, 8_000L, 12_000L), MarkerSidecar.read(dir, "会议.m4a"))
+        assertEquals(
+            Waveform.encode(Waveform.sliceRange(stored, 2_000L, 9_000L, 10_000L)),
+            Waveform.encode(WaveformSidecar.read(dir, "会议 (剪辑).m4a").orEmpty()),
+        )
+        assertEquals(listOf(1_000L, 6_000L), MarkerSidecar.read(dir, "会议 (剪辑).m4a"))
+    }
+
+    @Test
+    fun trim_usesNumberedTitlesAndLocalizedSuffix() = runTest {
+        writeRecording("会议.m4a")
+        writeRecording("会议 (剪辑).m4a")
+        val trimmed = trimStore(FakeTrimmer(), suffix = "剪辑").trim("会议.m4a", 0L, 4_000L)
+        assertEquals("会议 (剪辑 2)", assertIs<TrimResult.Success>(trimmed).recording.title)
+
+        writeRecording("备忘.m4a")
+        val english = trimStore(FakeTrimmer(), suffix = "Trimmed").trim("备忘.m4a", 0L, 4_000L)
+        assertEquals("备忘 (Trimmed)", assertIs<TrimResult.Success>(english).recording.title)
+        assertTrue(File(dir, "备忘 (Trimmed).m4a").isFile)
+    }
+
+    @Test
+    fun trim_withoutSidecarsCreatesNoSidecarFiles() = runTest {
+        writeRecording("无波形.m4a")
+
+        val result = trimStore(FakeTrimmer()).trim("无波形.m4a", 1_000L, 5_000L)
+
+        assertIs<TrimResult.Success>(result)
+        assertNull(WaveformSidecar.read(dir, "无波形 (剪辑).m4a"))
+        assertFalse(MarkerSidecar.fileFor(dir, "无波形 (剪辑).m4a").exists())
+    }
+
+    @Test
+    fun trim_rejectsUnsupportedShortMissingAndForeignRequests() = runTest {
+        writeRecording("旧.mp3")
+        writeRecording("短.m4a")
+        writeRecording("说明.txt")
+        val trimmer = FakeTrimmer()
+        val store = trimStore(trimmer)
+
+        assertEquals(TrimResult.Invalid(TrimError.UNSUPPORTED_FORMAT), store.trim("旧.mp3", 0L, 2_000L))
+        assertEquals(TrimResult.Invalid(TrimError.NOT_FOUND), store.trim("缺失.m4a", 0L, 2_000L))
+        assertEquals(TrimResult.Invalid(TrimError.NOT_FOUND), store.trim("../短.m4a", 0L, 2_000L))
+        assertEquals(TrimResult.Invalid(TrimError.NOT_FOUND), store.trim("说明.txt", 0L, 2_000L))
+        assertEquals(TrimResult.Invalid(TrimError.TOO_SHORT), store.trim("短.m4a", 0L, 500L))
+        assertEquals(TrimResult.Invalid(TrimError.TOO_SHORT), store.trim("短.m4a", 3_500L, 3_000L))
+        assertTrue(trimmer.calls.isEmpty(), "invalid requests never invoke the cutter")
+
+        val tooShortTrack = trimStore(FakeTrimmer(), probe = { 800L }).trim("短.m4a", 0L, 800L)
+        assertEquals(TrimResult.Invalid(TrimError.TOO_SHORT), tooShortTrack)
+    }
+
+    @Test
+    fun trim_failuresCleanUpAndKeepLibraryUntouched() = runTest {
+        writeRecording("会议.m4a")
+        assertEquals(TrimResult.Failed, trimStore(FakeTrimmer(succeed = false)).trim("会议.m4a", 0L, 3_000L))
+        assertEquals(
+            TrimResult.Failed,
+            trimStore(FakeTrimmer(error = IllegalStateException("muxer broke"))).trim("会议.m4a", 0L, 3_000L),
+        )
+        assertEquals(TrimResult.Failed, trimStore(FakeTrimmer(bytes = 0)).trim("会议.m4a", 0L, 3_000L))
+        assertEquals(TrimResult.Failed, trimStore(trimmer = null).trim("会议.m4a", 0L, 3_000L))
+        assertEquals(TrimResult.Failed, trimStore(FakeTrimmer(), probe = { 0L }).trim("会议.m4a", 0L, 3_000L))
+
+        assertFalse(File(dir, "会议 (剪辑).m4a").exists())
+        assertFalse(File(dir, "会议 (剪辑).m4a.part").exists())
+        assertTrue(File(dir, "会议.m4a").isFile)
+        assertEquals(listOf("会议.m4a"), dir.listFiles()!!.map { it.name })
+    }
+
+    @Test
+    fun trim_runsCutterOffCallerThread() = runTest {
+        writeRecording("线程.m4a")
+        var threadName: String? = null
+        val trimmer = AudioTrimmer { _, _, _, target ->
+            threadName = Thread.currentThread().name
+            target.writeBytes(ByteArray(8) { 1 })
+            true
+        }
+
+        assertIs<TrimResult.Success>(trimStore(trimmer).trim("线程.m4a", 0L, 2_000L))
+        assertTrue(threadName != null && threadName != Thread.currentThread().name)
     }
 
     private fun assertInvalid(expected: NameError, result: RenameResult) {

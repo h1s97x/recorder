@@ -1,6 +1,7 @@
 package com.zenkit.recorder.domain.recording
 
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -61,6 +62,20 @@ object Waveform {
             result += peak
         }
         return result
+    }
+
+    /**
+     * Returns the buckets covering `[startMs, endMs]` of a [durationMs] recording, so a trimmed
+     * copy keeps a waveform that matches its content. Empty input or unknown duration yields empty.
+     */
+    fun sliceRange(samples: List<Float>, startMs: Long, endMs: Long, durationMs: Long): List<Float> {
+        if (samples.isEmpty() || durationMs <= 0L) return emptyList()
+        val size = samples.size
+        val startFraction = startMs.coerceIn(0L, durationMs).toFloat() / durationMs
+        val endFraction = endMs.coerceIn(0L, durationMs).toFloat() / durationMs
+        val startIndex = (startFraction * size).toInt().coerceIn(0, size - 1)
+        val endIndex = ceil(endFraction * size).toInt().coerceIn(startIndex + 1, size)
+        return downsample(samples.subList(startIndex, endIndex), DEFAULT_CAPACITY)
     }
 
     /** Encodes levels as per-mille integers joined by commas, e.g. `"12,340,1000"`. */

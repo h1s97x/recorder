@@ -3,11 +3,13 @@ package com.zenkit.recorder.player
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.zenkit.recorder.data.AudioPlayer
+import com.zenkit.recorder.domain.recording.MarkerSource
 import com.zenkit.recorder.domain.recording.PlaybackMath
 import com.zenkit.recorder.domain.recording.PlaybackSpeed
 import com.zenkit.recorder.domain.recording.Recording
 import com.zenkit.recorder.domain.recording.RecordingRepository
 import com.zenkit.recorder.domain.recording.RenameResult
+import com.zenkit.recorder.domain.recording.TrimResult
 import com.zenkit.recorder.domain.recording.Waveform
 import com.zenkit.recorder.domain.recording.WaveformSource
 import kotlinx.coroutines.CancellationException
@@ -21,7 +23,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** Which self-drawn dialog the player screen is currently showing. */
-enum class PlayerDialog { RENAME, DELETE }
+enum class PlayerDialog { RENAME, DELETE, TRIM }
 
 data class PlayerUiState(
     val recording: Recording? = null,
@@ -33,6 +35,7 @@ data class PlayerUiState(
     val loadFailed: Boolean = false,
     val dialog: PlayerDialog? = null,
     val waveform: List<Float> = emptyList(),
+    val markers: List<Long> = emptyList(),
 )
 
 /** Playback screen state holder: play/pause, seek, speed, rename and delete for one recording. */
@@ -42,6 +45,7 @@ class PlayerViewModel(
     private val autoPlay: Boolean = true,
     private val speedStore: PlaybackSpeedStore? = null,
     private val waveformSource: WaveformSource? = null,
+    private val markerSource: MarkerSource? = null,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(PlayerUiState())
@@ -49,6 +53,7 @@ class PlayerViewModel(
 
     private var tickerJob: Job? = null
     private var waveformJob: Job? = null
+    private var markerJob: Job? = null
 
     init {
         player.onCompletion = { onPlaybackCompleted() }
@@ -61,6 +66,8 @@ class PlayerViewModel(
         tickerJob = null
         waveformJob?.cancel()
         waveformJob = null
+        markerJob?.cancel()
+        markerJob = null
         player.release()
         _state.value = PlayerUiState(
             recording = recording,
@@ -79,6 +86,7 @@ class PlayerViewModel(
         player.setSpeed(speed.rate)
         _state.update { it.copy(durationMs = duration, speed = speed) }
         loadWaveform(recording.fileName)
+        loadMarkers(recording.fileName)
         if (autoPlay) startPlayback()
         startTicker()
     }
@@ -112,6 +120,11 @@ class PlayerViewModel(
         _state.update { it.copy(positionMs = target, completed = false) }
     }
 
+    /** Jumps playback to a saved bookmark; out-of-range values are clamped to the track. */
+    fun seekToMarker(markerMs: Long) {
+        seekTo(markerMs)
+    }
+
     fun cycleSpeed() {
         val current = _state.value
         if (current.recording == null || current.loadFailed) return
@@ -136,6 +149,12 @@ class PlayerViewModel(
         _state.update { it.copy(dialog = PlayerDialog.DELETE) }
     }
 
+    fun showTrimDialog() {
+        val current = _state.value
+        if (current.recording == null || current.loadFailed) return
+        _state.update { it.copy(dialog = PlayerDialog.TRIM) }
+    }
+
     fun dismissDialog() {
         _state.update { if (it.dialog != null) it.copy(dialog = null) else it }
     }
@@ -153,6 +172,18 @@ class PlayerViewModel(
             _state.update { it.copy(recording = result.recording) }
         }
         return result
+    }
+
+    /** Trims the open recording into a new file, leaving the original untouched. */
+    suspend fun trim(startMs: Long, endMs: Long): TrimResult {
+        val current = _state.value.recording ?: return TrimResult.Failed
+        return try {
+            repository.trim(current.fileName, startMs, endMs)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Throwable) {
+            TrimResult.Failed
+        }
     }
 
     suspend fun deleteCurrent(): Boolean {
@@ -173,6 +204,8 @@ class PlayerViewModel(
         tickerJob = null
         waveformJob?.cancel()
         waveformJob = null
+        markerJob?.cancel()
+        markerJob = null
         player.release()
         _state.value = PlayerUiState()
     }
@@ -218,6 +251,25 @@ class PlayerViewModel(
             }
             if (!levels.isNullOrEmpty() && _state.value.recording?.fileName == fileName) {
                 _state.update { it.copy(waveform = levels) }
+            }
+        }
+    }
+
+    /** Loads bookmarks recorded alongside the audio; stays empty when none were saved. */
+    private fun loadMarkers(fileName: String) {
+        markerJob?.cancel()
+        markerJob = null
+        val source = markerSource ?: return
+        markerJob = viewModelScope.launch {
+            val saved = try {
+                source.load(fileName)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Throwable) {
+                emptyList()
+            }
+            if (saved.isNotEmpty() && _state.value.recording?.fileName == fileName) {
+                _state.update { it.copy(markers = saved) }
             }
         }
     }

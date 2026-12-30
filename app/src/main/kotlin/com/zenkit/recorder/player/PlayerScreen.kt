@@ -16,6 +16,7 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,6 +67,7 @@ import com.zenkit.recorder.R
 import com.zenkit.recorder.domain.recording.PlaybackMath
 import com.zenkit.recorder.domain.recording.PlaybackSpeed
 import com.zenkit.recorder.domain.recording.RecordingFormatter
+import com.zenkit.recorder.domain.recording.TrimResult
 import com.zenkit.recorder.ui.CircleActionButton
 import com.zenkit.recorder.ui.DeleteRecordingDialog
 import com.zenkit.recorder.ui.PlaybackWaveform
@@ -75,6 +77,7 @@ import com.zenkit.recorder.ui.RecorderIconImage
 import com.zenkit.recorder.ui.RecordingSharer
 import com.zenkit.recorder.ui.RenameRecordingDialog
 import com.zenkit.recorder.ui.TabularNumbers
+import com.zenkit.recorder.ui.TrimRecordingDialog
 import com.zenkit.recorder.ui.ZenCard
 import com.zenkit.recorder.ui.mutedContentColor
 import com.zenkit.recorder.ui.pressScale
@@ -207,6 +210,7 @@ fun PlayerScreen(
                         } else {
                             null
                         },
+                        markerProgress = state.markers.map { PlaybackMath.progress(it, duration) },
                     )
                     Spacer(Modifier.height(14.dp))
                     Slider(
@@ -267,6 +271,27 @@ fun PlayerScreen(
                         )
                     }
 
+                    if (state.markers.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            state.markers.forEachIndexed { index, markerMs ->
+                                MarkerChip(
+                                    index = index + 1,
+                                    markerMs = markerMs,
+                                    onClick = {
+                                        haptics.tick()
+                                        viewModel.seekToMarker(markerMs)
+                                    },
+                                )
+                            }
+                        }
+                    }
+
                     Spacer(Modifier.height(10.dp))
 
                     val playIcon = when {
@@ -310,13 +335,20 @@ fun PlayerScreen(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             PlayerActionButton(
                 label = stringResource(R.string.player_rename),
                 icon = RecorderIcon.EDIT,
                 modifier = Modifier.weight(1f),
                 onClick = { viewModel.showRenameDialog() },
+            )
+            PlayerActionButton(
+                label = stringResource(R.string.player_trim),
+                icon = RecorderIcon.TRIM,
+                modifier = Modifier.weight(1f),
+                enabled = duration > 0L,
+                onClick = { viewModel.showTrimDialog() },
             )
             PlayerActionButton(
                 label = stringResource(R.string.player_share),
@@ -343,6 +375,22 @@ fun PlayerScreen(
             onDismiss = { viewModel.dismissDialog() },
             onRename = { newTitle -> viewModel.rename(newTitle) },
             onRenamed = { onLibraryChanged() },
+        )
+    }
+    if (dialog == PlayerDialog.TRIM) {
+        TrimRecordingDialog(
+            title = recording.title,
+            durationMs = duration,
+            waveform = state.waveform,
+            markers = state.markers,
+            onDismiss = { viewModel.dismissDialog() },
+            onTrim = { startMs, endMs -> viewModel.trim(startMs, endMs) },
+            onFinished = { result ->
+                if (result is TrimResult.Success) {
+                    onLibraryChanged()
+                    onMessage(R.string.trim_success)
+                }
+            },
         )
     }
     if (dialog == PlayerDialog.DELETE) {
@@ -426,6 +474,48 @@ private fun SpeedPill(
     }
 }
 
+/** Compact bookmark chip; tapping jumps playback to the saved marker time. */
+@Composable
+private fun MarkerChip(
+    index: Int,
+    markerMs: Long,
+    onClick: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val time = RecordingFormatter.formatDuration(markerMs)
+    val jumpLabel = stringResource(R.string.player_marker_jump, time)
+    Row(
+        modifier = Modifier
+            .pressScale(interaction, 0.94f)
+            .heightIn(min = 32.dp)
+            .clip(RecorderPillShape)
+            .background(scheme.primaryContainer)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClickLabel = jumpLabel,
+                onClick = onClick,
+            )
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RecorderIconImage(
+            icon = RecorderIcon.MARK,
+            modifier = Modifier.size(12.dp),
+            tint = scheme.primary,
+        )
+        Spacer(Modifier.width(5.dp))
+        Text(
+            text = stringResource(R.string.player_marker_chip, index, time),
+            style = TabularNumbers.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
+            color = scheme.primary,
+            maxLines = 1,
+        )
+    }
+}
+
 @Composable
 private fun PlayerActionButton(
     label: String,
@@ -433,11 +523,13 @@ private fun PlayerActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     tint: Color = MaterialTheme.colorScheme.onSurface,
+    enabled: Boolean = true,
 ) {
     val scheme = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
     val haptics = rememberRecorderHaptics()
     val shape = RoundedCornerShape(22.dp)
+    val content = if (enabled) tint else tint.copy(alpha = 0.35f)
     Column(
         modifier = modifier
             .pressScale(interaction, 0.96f)
@@ -447,6 +539,7 @@ private fun PlayerActionButton(
             .clickable(
                 interactionSource = interaction,
                 indication = LocalIndication.current,
+                enabled = enabled,
                 role = Role.Button,
                 onClickLabel = label,
                 onClick = {
@@ -457,12 +550,12 @@ private fun PlayerActionButton(
             .padding(vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        RecorderIconImage(icon = icon, modifier = Modifier.size(22.dp), tint = tint)
+        RecorderIconImage(icon = icon, modifier = Modifier.size(22.dp), tint = content)
         Spacer(Modifier.height(6.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = tint,
+            color = content,
             maxLines = 1,
         )
     }

@@ -11,8 +11,12 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,6 +41,9 @@ import com.zenkit.recorder.ui.theme.RecorderPillShape
  * When [onSeek] is set the waveform is an interactive scrubber: pressing or dragging reports the
  * target progress through [onScrub] (so callers can preview the target time) and releasing commits
  * the final position through [onSeek]. Both callbacks receive a 0..1 fraction of the track width.
+ *
+ * [markerProgress] draws thin bookmark ticks at the given 0..1 positions (e.g. recording markers),
+ * and [selection] (when set) highlights only the bars inside a 0..1 range, used by the trim preview.
  */
 @Composable
 fun PlaybackWaveform(
@@ -46,6 +53,8 @@ fun PlaybackWaveform(
     contentDescription: String? = null,
     onScrub: ((Float) -> Unit)? = null,
     onSeek: ((Float) -> Unit)? = null,
+    markerProgress: List<Float> = emptyList(),
+    selection: ClosedFloatingPointRange<Float>? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val slots = Waveform.DEFAULT_CAPACITY
@@ -74,33 +83,58 @@ fun PlaybackWaveform(
     } else {
         Modifier
     }
-    Row(
+    BoxWithConstraints(
         modifier = modifier
             .then(scrubModifier)
             .clearAndSetSemantics {
                 if (label != null) this.contentDescription = label
             },
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        for (index in 0 until slots) {
-            val level = bars.getOrElse(index) { 0f }.coerceIn(0f, 1f)
-            val fraction by animateFloatAsState(
-                targetValue = 0.10f + level * 0.90f,
-                animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessLow),
-                label = "playbackWaveBar",
-            )
-            val color by animateColorAsState(
-                targetValue = if (index < played) scheme.primary else scheme.onSurfaceVariant.copy(alpha = 0.28f),
-                animationSpec = tween(180),
-                label = "playbackWaveColor",
-            )
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            for (index in 0 until slots) {
+                val level = bars.getOrElse(index) { 0f }.coerceIn(0f, 1f)
+                val fraction by animateFloatAsState(
+                    targetValue = 0.10f + level * 0.90f,
+                    animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessLow),
+                    label = "playbackWaveBar",
+                )
+                val center = (index + 0.5f) / slots
+                val selected = selection == null ||
+                    (center >= selection.start && center <= selection.endInclusive)
+                val color by animateColorAsState(
+                    targetValue = when {
+                        !selected -> scheme.onSurfaceVariant.copy(alpha = 0.16f)
+                        selection != null -> scheme.primary
+                        index < played -> scheme.primary
+                        else -> scheme.onSurfaceVariant.copy(alpha = 0.28f)
+                    },
+                    animationSpec = tween(180),
+                    label = "playbackWaveColor",
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(fraction)
+                        .clip(RecorderPillShape)
+                        .background(color),
+                )
+            }
+        }
+        val tickWidth = 2.dp
+        markerProgress.forEach { raw ->
+            val clamped = raw.coerceIn(0f, 1f)
             Box(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(fraction)
+                    .align(Alignment.CenterStart)
+                    .offset(x = (maxWidth - tickWidth) * clamped)
+                    .width(tickWidth)
+                    .fillMaxHeight()
                     .clip(RecorderPillShape)
-                    .background(color),
+                    .background(scheme.tertiary),
             )
         }
     }

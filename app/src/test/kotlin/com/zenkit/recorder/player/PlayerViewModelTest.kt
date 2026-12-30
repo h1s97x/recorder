@@ -1,12 +1,15 @@
 package com.zenkit.recorder.player
 
 import com.zenkit.recorder.data.AudioPlayer
+import com.zenkit.recorder.domain.recording.MarkerSource
 import com.zenkit.recorder.domain.recording.NameError
 import com.zenkit.recorder.domain.recording.PlaybackSpeed
 import com.zenkit.recorder.domain.recording.Recording
 import com.zenkit.recorder.domain.recording.RecordingDraft
 import com.zenkit.recorder.domain.recording.RecordingRepository
 import com.zenkit.recorder.domain.recording.RenameResult
+import com.zenkit.recorder.domain.recording.TrimError
+import com.zenkit.recorder.domain.recording.TrimResult
 import com.zenkit.recorder.domain.recording.Waveform
 import com.zenkit.recorder.domain.recording.WaveformSource
 import kotlinx.coroutines.CancellationException
@@ -123,6 +126,9 @@ class PlayerViewModelTest {
         var deleteResult = true
         var renameError: Throwable? = null
         var deleteError: Throwable? = null
+        var trimResult: TrimResult? = null
+        var trimError: Throwable? = null
+        val trimCalls = mutableListOf<Triple<String, Long, Long>>()
 
         override suspend fun loadAll(): List<Recording> = listOf(recording)
 
@@ -140,6 +146,27 @@ class PlayerViewModelTest {
 
         override suspend fun importAudio(displayName: String?, open: () -> InputStream, timestampMillis: Long): Recording? =
             error("not used")
+
+        override suspend fun trim(fileName: String, startMs: Long, endMs: Long): TrimResult {
+            trimError?.let { throw it }
+            trimCalls += Triple(fileName, startMs, endMs)
+            return trimResult ?: TrimResult.Failed
+        }
+    }
+
+    private class FakeMarkerSource(
+        var result: List<Long> = emptyList(),
+        var error: Throwable? = null,
+    ) : MarkerSource {
+        val requested = mutableListOf<String>()
+        var pending: CompletableDeferred<List<Long>>? = null
+
+        override suspend fun load(fileName: String): List<Long> {
+            requested += fileName
+            pending?.let { return it.await() }
+            error?.let { throw it }
+            return result
+        }
     }
 
     private class FakeWaveformSource(
@@ -980,6 +1007,186 @@ class PlayerViewModelTest {
         assertEquals(RenameResult.Invalid(NameError.ILLEGAL_CHARACTER), result)
         assertEquals(PlayerDialog.RENAME, viewModel.state.value.dialog)
         assertEquals(recording, viewModel.state.value.recording)
+        viewModel.close()
+    }
+
+    @Test
+    fun open_loadsSavedMarkers() = runTest(dispatcher) {
+        val source = FakeMarkerSource(result = listOf(2_000L, 5_500L))
+        val viewModel = PlayerViewModel(FakeRepository(recording), FakeAudioPlayer(), markerSource = source)
+
+        viewModel.open(recording)
+        assertTrue(viewModel.state.value.markers.isEmpty(), "markers load asynchronously")
+        runCurrent()
+
+        assertEquals(listOf("会议.m4a"), source.requested)
+        assertEquals(listOf(2_000L, 5_500L), viewModel.state.value.markers)
+        viewModel.close()
+    }
+
+    @Test
+    fun open_keepsMarkersEmptyWhenNoneSavedOrSourceThrows() = runTest(dispatcher) {
+        val empty = FakeMarkerSource(result = emptyList())
+        val emptyModel = PlayerViewModel(FakeRepository(recording), FakeAudioPlayer(), markerSource = empty)
+        emptyModel.open(recording)
+        runCurrent()
+        assertTrue(emptyModel.state.value.markers.isEmpty())
+        emptyModel.close()
+
+        val throwing = FakeMarkerSource(error = IllegalStateException("io"))
+        val failingModel = PlayerViewModel(FakeRepository(recording), FakeAudioPlayer(), markerSource = throwing)
+        failingModel.open(recording)
+        runCurrent()
+        assertTrue(failingModel.state.value.markers.isEmpty())
+        failingModel.close()
+    }
+
+    @Test
+    fun close_discardsMarkersAndIgnoresLateLoad() = runTest(dispatcher) {
+        val pending = CompletableDeferred<List<Long>>()
+        val source = FakeMarkerSource().apply { this.pending = pending }
+        val viewModel = PlayerViewModel(FakeRepository(recording), FakeAudioPlayer(), markerSource = source)
+        viewModel.open(recording)
+        runCurrent()
+
+        viewModel.close()
+        pending.complete(listOf(1_000L))
+        runCurrent()
+
+        assertEquals(PlayerUiState(), viewModel.state.value)
+    }
+
+    @Test
+    fun seekToMarker_jumpsToMarkerAndClampsToDuration() = runTest(dispatcher) {
+        val fake = FakeAudioPlayer().apply { duration = 10_000L }
+        val source = FakeMarkerSource(result = listOf(3_000L, 9_000L))
+        val viewModel = PlayerViewModel(FakeRepository(recording), fake, markerSource = source)
+        viewModel.open(recording)
+        runCurrent()
+
+        viewModel.seekToMarker(3_000L)
+        assertEquals(3_000L, viewModel.state.value.positionMs)
+        assertEquals(3_000L, fake.position)
+        assertTrue(viewModel.state.value.isPlaying, "jumping to a marker keeps playback state")
+
+        viewModel.seekToMarker(99_000L)
+        assertEquals(10_000L, viewModel.state.value.positionMs)
+        viewModel.close()
+    }
+
+    @Test
+    fun seekToMarker_ignoredWithoutRecordingOrWhenLoadFailed() = runTest(dispatcher) {
+        val fake = FakeAudioPlayer()
+        val idle = PlayerViewModel(FakeRepository(recording), fake)
+        idle.seekToMarker(1_000L)
+        assertTrue(fake.seekCalls.isEmpty())
+
+        val broken = FakeAudioPlayer().apply { loadError = IllegalStateException("bad file") }
+        val viewModel = PlayerViewModel(FakeRepository(recording), broken)
+        viewModel.open(recording)
+        viewModel.seekToMarker(1_000L)
+        assertTrue(broken.seekCalls.isEmpty())
+        assertEquals(0L, viewModel.state.value.positionMs)
+        viewModel.close()
+    }
+
+    @Test
+    fun open_switchingRecordingReloadsMarkers() = runTest(dispatcher) {
+        val second = recording.copy(fileName = "第二条.m4a", title = "第二条", filePath = "/tmp/第二条.m4a")
+        val source = FakeMarkerSource(result = listOf(1_000L))
+        val viewModel = PlayerViewModel(FakeRepository(recording), FakeAudioPlayer(), markerSource = source)
+        viewModel.open(recording)
+        runCurrent()
+        assertEquals(listOf(1_000L), viewModel.state.value.markers)
+
+        viewModel.open(second)
+        assertTrue(viewModel.state.value.markers.isEmpty())
+        runCurrent()
+        assertEquals(listOf("会议.m4a", "第二条.m4a"), source.requested)
+        assertEquals(listOf(1_000L), viewModel.state.value.markers)
+        viewModel.close()
+    }
+
+    @Test
+    fun showTrimDialogTogglesAndDismisses() = runTest(dispatcher) {
+        val viewModel = PlayerViewModel(FakeRepository(recording), FakeAudioPlayer())
+        viewModel.open(recording)
+
+        viewModel.showTrimDialog()
+        assertEquals(PlayerDialog.TRIM, viewModel.state.value.dialog)
+        viewModel.dismissDialog()
+        assertNull(viewModel.state.value.dialog)
+        viewModel.close()
+    }
+
+    @Test
+    fun showTrimDialogIgnoredWithoutRecordingOrWhenLoadFailed() = runTest(dispatcher) {
+        val idle = PlayerViewModel(FakeRepository(recording), FakeAudioPlayer())
+        idle.showTrimDialog()
+        assertEquals(PlayerUiState(), idle.state.value)
+
+        val fake = FakeAudioPlayer().apply { loadError = IllegalStateException("bad file") }
+        val broken = PlayerViewModel(FakeRepository(recording), fake)
+        broken.open(recording)
+        broken.showTrimDialog()
+        assertNull(broken.state.value.dialog)
+        broken.close()
+    }
+
+    @Test
+    fun trim_delegatesToRepositoryAndReturnsResult() = runTest(dispatcher) {
+        val trimmed = recording.copy(fileName = "会议 (剪辑).m4a", title = "会议 (剪辑)", durationMs = 3_000L)
+        val repo = FakeRepository(recording).apply { trimResult = TrimResult.Success(trimmed) }
+        val viewModel = PlayerViewModel(repo, FakeAudioPlayer())
+        viewModel.open(recording)
+
+        val result = viewModel.trim(1_000L, 4_000L)
+
+        assertEquals(TrimResult.Success(trimmed), result)
+        assertEquals(listOf(Triple("会议.m4a", 1_000L, 4_000L)), repo.trimCalls)
+        assertEquals(recording, viewModel.state.value.recording, "trimming keeps the original open")
+        viewModel.close()
+    }
+
+    @Test
+    fun trim_withoutRecordingReturnsFailed() = runTest(dispatcher) {
+        val repo = FakeRepository(recording)
+        val viewModel = PlayerViewModel(repo, FakeAudioPlayer())
+
+        assertEquals(TrimResult.Failed, viewModel.trim(0L, 1_000L))
+        assertTrue(repo.trimCalls.isEmpty())
+    }
+
+    @Test
+    fun trim_propagatesInvalidAndFailedResults() = runTest(dispatcher) {
+        val repo = FakeRepository(recording).apply { trimResult = TrimResult.Invalid(TrimError.TOO_SHORT) }
+        val viewModel = PlayerViewModel(repo, FakeAudioPlayer())
+        viewModel.open(recording)
+
+        assertEquals(TrimResult.Invalid(TrimError.TOO_SHORT), viewModel.trim(0L, 500L))
+        repo.trimResult = TrimResult.Invalid(TrimError.UNSUPPORTED_FORMAT)
+        assertEquals(TrimResult.Invalid(TrimError.UNSUPPORTED_FORMAT), viewModel.trim(0L, 2_000L))
+        viewModel.close()
+    }
+
+    @Test
+    fun trim_repositoryExceptionReturnsFailed() = runTest(dispatcher) {
+        val repo = FakeRepository(recording).apply { trimError = IllegalStateException("trim broke") }
+        val viewModel = PlayerViewModel(repo, FakeAudioPlayer())
+        viewModel.open(recording)
+
+        assertEquals(TrimResult.Failed, viewModel.trim(0L, 2_000L))
+        assertEquals(recording, viewModel.state.value.recording)
+        viewModel.close()
+    }
+
+    @Test
+    fun trim_repositoryCancellationIsRethrown() = runTest(dispatcher) {
+        val repo = FakeRepository(recording).apply { trimError = CancellationException("cancelled") }
+        val viewModel = PlayerViewModel(repo, FakeAudioPlayer())
+        viewModel.open(recording)
+
+        assertFailsWith<CancellationException> { viewModel.trim(0L, 2_000L) }
         viewModel.close()
     }
 }

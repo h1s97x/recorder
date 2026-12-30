@@ -17,6 +17,7 @@
     <string name="recorder_hint_paused">录音已暂停，点击「继续」恢复录制</string>
     <string name="recorder_hint_paused_focus">音频被其他应用占用，已自动暂停；点击「继续」恢复录制</string>
     <string name="recorder_start">开始录音</string>
+    <string name="recorder_mark">标记</string>
     <string name="recorder_pause">暂停</string>
     <string name="recorder_resume">继续</string>
     <string name="recorder_stop">结束并保存</string>
@@ -108,6 +109,23 @@
     <string name="player_action_pause">暂停</string>
     <string name="player_action_replay">重播</string>
     <string name="player_speed_action">切换倍速</string>
+    <string name="player_trim">裁剪</string>
+    <string name="player_marker_chip">%1$d · %2$s</string>
+    <string name="player_marker_jump">跳到 %1$s</string>
+
+    <!-- 裁剪弹窗 -->
+    <string name="trim_title">裁剪录音</string>
+    <string name="trim_hint">拖动两侧滑块选择要保留的片段，原录音会保留</string>
+    <string name="trim_start_label">开始 %1$s</string>
+    <string name="trim_end_label">结束 %1$s</string>
+    <string name="trim_length_label">保留时长 %1$s</string>
+    <string name="trim_confirm">裁剪并另存</string>
+    <string name="trim_cancel">取消</string>
+    <string name="trim_default_suffix">剪辑</string>
+    <string name="trim_too_short">选区太短（至少 1 秒）</string>
+    <string name="trim_unsupported">仅支持裁剪 M4A 录音</string>
+    <string name="trim_failed">裁剪失败，请重试</string>
+    <string name="trim_success">已生成裁剪文件</string>
 
     <!-- 通知栏 -->
     <string name="recording_channel_name">录音状态</string>

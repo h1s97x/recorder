@@ -62,4 +62,10 @@ interface RecordingRepository {
 
     /** Deletes the temp file (and its sidecars) of [draft]; true when the temp file was removed. */
     suspend fun discardDraft(draft: PendingRecording): Boolean = false
+
+    /**
+     * Cuts `[startMs, endMs]` out of [fileName] into a new recording while keeping the original.
+     * The copy gets a unique title, a sliced waveform sidecar and markers re-based to its start.
+     */
+    suspend fun trim(fileName: String, startMs: Long, endMs: Long): TrimResult = TrimResult.Failed
 }

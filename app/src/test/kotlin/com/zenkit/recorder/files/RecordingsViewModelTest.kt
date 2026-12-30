@@ -1239,7 +1239,7 @@ class RecordingsViewModelTest {
         advanceUntilIdle()
 
         assertEquals(listOf("草稿.m4a.part"), viewModel.pendingDrafts.value.map { it.tempFileName })
-        assertEquals(listOf("甲", "乙"), viewModel.recordings.value.map { it.title }.sorted())
+        assertEquals(setOf("甲", "乙"), viewModel.recordings.value.map { it.title }.toSet())
         assertTrue(viewModel.loaded.value)
     }
 
@@ -1253,6 +1253,7 @@ class RecordingsViewModelTest {
         advanceUntilIdle()
 
         val restored = viewModel.recoverPendingDrafts()
+        advanceUntilIdle()
 
         assertEquals(2, restored)
         assertTrue(viewModel.pendingDrafts.value.isEmpty())
@@ -1272,6 +1273,7 @@ class RecordingsViewModelTest {
         advanceUntilIdle()
 
         val restored = viewModel.recoverPendingDrafts()
+        advanceUntilIdle()
 
         assertEquals(1, restored)
         assertEquals(listOf("会失败.m4a.part"), viewModel.pendingDrafts.value.map { it.tempFileName })

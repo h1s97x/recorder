@@ -17,6 +17,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -220,6 +221,40 @@ fun RecorderScreen(
                         .fillMaxWidth()
                         .height(104.dp),
                 )
+                if (state.markers.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        state.markers.forEach { markerMs ->
+                            Surface(
+                                shape = RecorderPillShape,
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.primary,
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    RecorderIconImage(
+                                        icon = RecorderIcon.MARK,
+                                        modifier = Modifier.size(12.dp),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = RecordingFormatter.formatDuration(markerMs),
+                                        style = TabularNumbers.copy(fontSize = 12.sp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -227,11 +262,13 @@ fun RecorderScreen(
 
         CaptureControls(
             status = status,
+            markerCount = state.markers.size,
             onStart = {
                 if (permission.granted) viewModel.start(context) else permission.request()
             },
             onPause = { viewModel.pause(context) },
             onResume = { viewModel.resume(context) },
+            onMark = { viewModel.mark(context) },
             onStop = { viewModel.stop(context) },
         )
 
@@ -399,9 +436,11 @@ private fun StatusPill(status: RecorderStatus) {
 @Composable
 private fun CaptureControls(
     status: RecorderStatus,
+    markerCount: Int,
     onStart: () -> Unit,
     onPause: () -> Unit,
     onResume: () -> Unit,
+    onMark: () -> Unit,
     onStop: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -446,12 +485,38 @@ private fun CaptureControls(
             }
         } else {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(28.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalAlignment = Alignment.Top,
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.width(104.dp),
+                    modifier = Modifier.width(92.dp),
+                ) {
+                    Box(modifier = Modifier.height(114.dp), contentAlignment = Alignment.Center) {
+                        CircleActionButton(
+                            icon = RecorderIcon.MARK,
+                            onClick = {
+                                haptics.tick()
+                                onMark()
+                            },
+                            contentDescription = stringResource(R.string.recorder_mark),
+                            size = 56.dp,
+                            iconSize = 22.dp,
+                            containerColor = if (markerCount > 0) scheme.primaryContainer else scheme.surface,
+                            contentColor = if (markerCount > 0) scheme.primary else scheme.onSurfaceVariant,
+                            border = if (markerCount > 0) null else BorderStroke(1.dp, scheme.outlineVariant),
+                            elevation = 1.dp,
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.recorder_mark),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = scheme.onBackground,
+                    )
+                }
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.width(92.dp),
                 ) {
                     Box(modifier = Modifier.height(114.dp), contentAlignment = Alignment.Center) {
                         CircleActionButton(
@@ -488,7 +553,7 @@ private fun CaptureControls(
                 }
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.width(104.dp),
+                    modifier = Modifier.width(92.dp),
                 ) {
                     Box(modifier = Modifier.height(114.dp), contentAlignment = Alignment.Center) {
                         CircleActionButton(
@@ -498,8 +563,8 @@ private fun CaptureControls(
                                 onStop()
                             },
                             contentDescription = stringResource(R.string.recorder_stop),
-                            size = 84.dp,
-                            iconSize = 30.dp,
+                            size = 80.dp,
+                            iconSize = 29.dp,
                             containerColor = if (paused) scheme.surface else scheme.primary,
                             contentColor = if (paused) scheme.error else scheme.onPrimary,
                             border = if (paused) BorderStroke(1.dp, scheme.outlineVariant) else null,

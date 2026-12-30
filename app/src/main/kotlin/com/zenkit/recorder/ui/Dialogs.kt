@@ -33,9 +33,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.RangeSlider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -57,9 +60,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -67,9 +72,15 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import com.zenkit.recorder.R
 import com.zenkit.recorder.domain.recording.NameError
+import com.zenkit.recorder.domain.recording.PlaybackMath
+import com.zenkit.recorder.domain.recording.RecordingFormatter
 import com.zenkit.recorder.domain.recording.RecordingNaming
 import com.zenkit.recorder.domain.recording.RenameResult
+import com.zenkit.recorder.domain.recording.TrimError
+import com.zenkit.recorder.domain.recording.TrimMath
+import com.zenkit.recorder.domain.recording.TrimResult
 import com.zenkit.recorder.ui.theme.RecorderLargeShape
+import com.zenkit.recorder.ui.theme.RecorderPillShape
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -427,6 +438,193 @@ fun PendingRecoveryDialog(
         }
     }
 }
+
+/**
+ * Trim dialog: shows a waveform preview with the selection highlighted and a range slider to pick
+ * the part to keep. The original recording is never modified; a successful trim saves a new file.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TrimRecordingDialog(
+    title: String,
+    durationMs: Long,
+    waveform: List<Float>,
+    onDismiss: () -> Unit,
+    onTrim: suspend (startMs: Long, endMs: Long) -> TrimResult,
+    onFinished: (TrimResult) -> Unit,
+    markers: List<Long> = emptyList(),
+) {
+    val scheme = MaterialTheme.colorScheme
+    val duration = durationMs.coerceAtLeast(0L)
+    var range by remember(duration) { mutableStateOf(0f..1f) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<TrimError?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    val startMs = PlaybackMath.positionForProgress(range.start, duration)
+    val endMs = PlaybackMath.positionForProgress(range.endInclusive, duration)
+    val trimmable = TrimMath.isTrimmable(startMs, endMs, duration)
+    val errorMessage: String? = when {
+        failed -> stringResource(R.string.trim_failed)
+        error != null -> trimErrorText(error!!)
+        !trimmable && duration > 0L -> stringResource(R.string.trim_too_short)
+        else -> null
+    }
+
+    RecorderDialogCard(
+        onDismiss = onDismiss,
+        canDismiss = { !busy },
+    ) { dismiss ->
+        val submit: () -> Unit = {
+            if (!busy && trimmable) {
+                busy = true
+                error = null
+                failed = false
+                scope.launch {
+                    val result = try {
+                        onTrim(startMs, endMs)
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (_: Throwable) {
+                        TrimResult.Failed
+                    }
+                    when (result) {
+                        is TrimResult.Success -> {
+                            // Stay busy through the closing animation so confirm cannot fire twice.
+                            runCatching { onFinished(result) }
+                            dismiss(true)
+                        }
+                        is TrimResult.Invalid -> {
+                            error = result.error
+                            busy = false
+                        }
+                        TrimResult.Failed -> {
+                            failed = true
+                            busy = false
+                        }
+                    }
+                }
+            }
+        }
+        Text(
+            text = stringResource(R.string.trim_title),
+            style = MaterialTheme.typography.titleLarge,
+            color = scheme.onSurface,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyMedium,
+            color = scheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(16.dp))
+        PlaybackWaveform(
+            levels = waveform,
+            progress = 0f,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp),
+            markerProgress = markers.map { PlaybackMath.progress(it, duration) },
+            selection = range,
+        )
+        RangeSlider(
+            value = range,
+            onValueChange = {
+                range = it.start.coerceIn(0f, 1f)..it.endInclusive.coerceIn(0f, 1f)
+                error = null
+                failed = false
+            },
+            enabled = duration > 0L && !busy,
+            valueRange = 0f..1f,
+            colors = SliderDefaults.colors(
+                thumbColor = scheme.primary,
+                activeTrackColor = scheme.primary,
+                inactiveTrackColor = scheme.surfaceContainerHighest,
+                activeTickColor = Color.Transparent,
+                inactiveTickColor = Color.Transparent,
+            ),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = stringResource(R.string.trim_start_label, RecordingFormatter.formatDuration(startMs)),
+                style = TabularNumbers.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                color = scheme.primary,
+            )
+            Text(
+                text = stringResource(R.string.trim_end_label, RecordingFormatter.formatDuration(endMs)),
+                style = TabularNumbers.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                color = scheme.primary,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RecorderPillShape)
+                .background(scheme.surfaceContainerLow)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = stringResource(
+                    R.string.trim_length_label,
+                    RecordingFormatter.formatDuration((endMs - startMs).coerceAtLeast(0L)),
+                ),
+                style = TabularNumbers.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+                color = scheme.onSurface,
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = errorMessage ?: stringResource(R.string.trim_hint),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (errorMessage != null) scheme.error else scheme.onSurfaceVariant,
+            lineHeight = 18.sp,
+        )
+        Spacer(Modifier.height(18.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            DialogPillButton(
+                text = stringResource(R.string.trim_cancel),
+                onClick = { dismiss(false) },
+                modifier = Modifier.weight(1f),
+                containerColor = scheme.surfaceContainerHigh,
+                contentColor = scheme.onSurface,
+                enabled = !busy,
+            )
+            DialogPillButton(
+                text = stringResource(R.string.trim_confirm),
+                onClick = submit,
+                modifier = Modifier.weight(1f),
+                containerColor = scheme.primary,
+                contentColor = scheme.onPrimary,
+                enabled = !busy && trimmable,
+            )
+        }
+    }
+}
+
+@Composable
+private fun trimErrorText(error: TrimError): String = stringResource(
+    when (error) {
+        TrimError.TOO_SHORT -> R.string.trim_too_short
+        TrimError.UNSUPPORTED_FORMAT -> R.string.trim_unsupported
+        TrimError.NOT_FOUND, TrimError.FAILED -> R.string.trim_failed
+    },
+)
 
 /** Second-step confirmation before permanently deleting a recording. */
 @Composable

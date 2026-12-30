@@ -17,6 +17,7 @@
     <string name="recorder_hint_paused">Recording paused. Tap “Resume” to continue.</string>
     <string name="recorder_hint_paused_focus">Audio is in use by another app, so recording was paused automatically. Tap “Resume” to continue.</string>
     <string name="recorder_start">Start recording</string>
+    <string name="recorder_mark">Mark</string>
     <string name="recorder_pause">Pause</string>
     <string name="recorder_resume">Resume</string>
     <string name="recorder_stop">Stop and save</string>
@@ -108,6 +109,23 @@
     <string name="player_action_pause">Pause</string>
     <string name="player_action_replay">Replay</string>
     <string name="player_speed_action">Change speed</string>
+    <string name="player_trim">Trim</string>
+    <string name="player_marker_chip">%1$d · %2$s</string>
+    <string name="player_marker_jump">Jump to %1$s</string>
+
+    <!-- Trim dialog -->
+    <string name="trim_title">Trim recording</string>
+    <string name="trim_hint">Drag the handles to choose the part to keep. The original recording is kept.</string>
+    <string name="trim_start_label">Start %1$s</string>
+    <string name="trim_end_label">End %1$s</string>
+    <string name="trim_length_label">Kept length %1$s</string>
+    <string name="trim_confirm">Trim &amp; save</string>
+    <string name="trim_cancel">Cancel</string>
+    <string name="trim_default_suffix">Trimmed</string>
+    <string name="trim_too_short">Selection is too short (at least 1 second)</string>
+    <string name="trim_unsupported">Only M4A recordings can be trimmed</string>
+    <string name="trim_failed">Couldn’t trim the recording. Please try again.</string>
+    <string name="trim_success">Trimmed copy saved</string>
 
     <!-- Notification -->
     <string name="recording_channel_name">Recording status</string>

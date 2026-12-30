@@ -93,6 +93,7 @@ fun RecorderApp(
                     AndroidAudioPlayer(context.applicationContext),
                     speedStore = container.playbackSpeedStore,
                     waveformSource = container.waveformSource,
+                    markerSource = container.markerSource,
                 )
             }
         },

@@ -76,6 +76,8 @@ enum class RecorderIcon {
     INFO,
     IMPORT,
     EXPORT,
+    MARK,
+    TRIM,
 }
 
 /** Hand-drawn icons on a 24dp grid so the app does not need the extended icon pack. */
@@ -250,6 +252,20 @@ fun RecorderIconImage(
                 line(12f, 15.4f, 12f, 4.6f)
                 polyline(8.1f, 8.4f, 12f, 4.4f, 15.9f, 8.4f)
                 polyline(4.6f, 15.8f, 4.6f, 19.6f, 19.4f, 19.6f, 19.4f, 15.8f)
+            }
+
+            RecorderIcon.MARK -> polyline(
+                7f, 4f,
+                17f, 4f,
+                17f, 20f,
+                12f, 16.2f,
+                7f, 20f,
+                close = true,
+            )
+
+            RecorderIcon.TRIM -> {
+                polyline(7.2f, 4.2f, 7.2f, 16.8f, 19.8f, 16.8f)
+                polyline(4.2f, 7.2f, 16.8f, 7.2f, 16.8f, 19.8f)
             }
         }
     }

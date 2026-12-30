@@ -94,6 +94,21 @@ object RecordingNaming {
         }
     }
 
+    /**
+     * Title for a trimmed copy of [base]: `base (suffix)`, then `base (suffix 2)` ... keeping the
+     * result within [MAX_TITLE_LENGTH]. [base] is trimmed from the end if needed.
+     */
+    fun trimTitle(base: String, suffix: String, existingTitles: Set<String>): String {
+        var index = 1
+        while (true) {
+            val tag = if (index == 1) " ($suffix)" else " ($suffix $index)"
+            val trimmedBase = base.take((MAX_TITLE_LENGTH - tag.length).coerceAtLeast(0)).trimEnd()
+            val candidate = "$trimmedBase$tag"
+            if (candidate !in existingTitles) return candidate
+            index++
+        }
+    }
+
     fun validate(
         raw: String,
         existingTitles: Set<String> = emptySet(),

@@ -201,4 +201,39 @@ class WaveformTest {
         assertNotEquals(Waveform.placeholder("录音一.m4a"), Waveform.placeholder("录音二.m4a"))
         assertFailsWith<IllegalArgumentException> { Waveform.placeholder("seed", buckets = 0) }
     }
+
+    @Test
+    fun sliceRange_returnsEmptyForEmptyInputOrUnknownDuration() {
+        assertEquals(emptyList(), Waveform.sliceRange(emptyList(), 0L, 1_000L, 10_000L))
+        assertEquals(emptyList(), Waveform.sliceRange(listOf(0.5f), 0L, 1_000L, 0L))
+        assertEquals(emptyList(), Waveform.sliceRange(listOf(0.5f), 0L, 1_000L, -5L))
+    }
+
+    @Test
+    fun sliceRange_fullRangeKeepsAllSamples() {
+        val samples = listOf(0.1f, 0.2f, 0.3f, 0.4f)
+        assertEquals(samples, Waveform.sliceRange(samples, 0L, 4_000L, 4_000L))
+    }
+
+    @Test
+    fun sliceRange_middleSelectionKeepsMatchingBuckets() {
+        val samples = listOf(0.1f, 0.2f, 0.3f, 0.4f)
+        assertEquals(listOf(0.2f, 0.3f), Waveform.sliceRange(samples, 1_000L, 3_000L, 4_000L))
+        assertEquals(listOf(0.4f), Waveform.sliceRange(samples, 3_000L, 4_000L, 4_000L))
+    }
+
+    @Test
+    fun sliceRange_clampsOutOfRangeAndNeverReturnsEmpty() {
+        val samples = listOf(0.2f, 0.6f, 0.8f)
+        assertEquals(samples, Waveform.sliceRange(samples, -1_000L, 99_000L, 3_000L))
+        assertEquals(listOf(0.2f), Waveform.sliceRange(samples, 0L, 0L, 3_000L))
+    }
+
+    @Test
+    fun sliceRange_downsamplesLongSlicesToDefaultCapacity() {
+        val samples = List(500) { (it % 100) / 100f }
+        val sliced = Waveform.sliceRange(samples, 50_000L, 150_000L, 500_000L)
+        assertEquals(Waveform.DEFAULT_CAPACITY, sliced.size)
+        assertTrue(sliced.all { it in 0f..0.99f })
+    }
 }

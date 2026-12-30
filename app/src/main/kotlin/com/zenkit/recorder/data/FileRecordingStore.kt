@@ -1,14 +1,20 @@
 package com.zenkit.recorder.data
 
+import com.zenkit.recorder.domain.recording.AudioTrimmer
 import com.zenkit.recorder.domain.recording.NameError
 import com.zenkit.recorder.domain.recording.NameValidation
 import com.zenkit.recorder.domain.recording.PendingRecording
 import com.zenkit.recorder.domain.recording.Recording
 import com.zenkit.recorder.domain.recording.RecordingDraft
+import com.zenkit.recorder.domain.recording.RecordingMarkers
 import com.zenkit.recorder.domain.recording.RecordingNaming
 import com.zenkit.recorder.domain.recording.RecordingQuery
 import com.zenkit.recorder.domain.recording.RecordingRepository
 import com.zenkit.recorder.domain.recording.RenameResult
+import com.zenkit.recorder.domain.recording.TrimError
+import com.zenkit.recorder.domain.recording.TrimMath
+import com.zenkit.recorder.domain.recording.TrimResult
+import com.zenkit.recorder.domain.recording.Waveform
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -27,6 +33,8 @@ class FileRecordingStore(
     private val titlePrefix: String = RecordingNaming.DEFAULT_PREFIX,
     private val importPrefix: String = RecordingNaming.DEFAULT_IMPORT_PREFIX,
     private val durationProbe: (File) -> Long = { 0L },
+    private val trimmer: AudioTrimmer? = null,
+    private val trimSuffix: String = DEFAULT_TRIM_SUFFIX,
 ) : RecordingRepository {
 
     override suspend fun loadAll(): List<Recording> = withContext(Dispatchers.IO) {
@@ -72,6 +80,7 @@ class FileRecordingStore(
                         RenameResult.Invalid(NameError.DUPLICATE)
                     } else if (source.renameTo(target)) {
                         WaveformSidecar.rename(dir, source.name, target.name)
+                        MarkerSidecar.rename(dir, source.name, target.name)
                         RenameResult.Success(toRecording(target))
                     } else {
                         RenameResult.Failed
@@ -86,7 +95,10 @@ class FileRecordingStore(
         val file = File(dir, fileName)
         if (!file.isFile) return@withContext false
         val deleted = file.delete()
-        if (deleted) WaveformSidecar.delete(dir, fileName)
+        if (deleted) {
+            WaveformSidecar.delete(dir, fileName)
+            MarkerSidecar.delete(dir, fileName)
+        }
         deleted
     }
 
@@ -113,10 +125,14 @@ class FileRecordingStore(
         if (!temp.isFile || temp.length() <= 0L) return@withContext null
         val base = draft.tempFileName.removeSuffix(TEMP_SUFFIX)
         val extension = RecordingNaming.extensionFor(base)
-        val title = RecordingNaming.uniqueTitle(RecordingNaming.titleFor(base), existingTitles())
+        val title = RecordingNaming.uniqueTitle(
+            RecordingNaming.titleFor(base),
+            existingTitles(excludeDraftFileName = draft.tempFileName),
+        )
         val target = File(dir, RecordingNaming.fileNameFor(title, extension))
         if (target.exists() || !temp.renameTo(target)) return@withContext null
         WaveformSidecar.rename(dir, draft.tempFileName, target.name)
+        MarkerSidecar.rename(dir, draft.tempFileName, target.name)
         toRecording(target)
     }
 
@@ -125,8 +141,49 @@ class FileRecordingStore(
         val temp = File(dir, draft.tempFileName)
         if (!temp.isFile) return@withContext false
         val deleted = temp.delete()
-        if (deleted) WaveformSidecar.delete(dir, draft.tempFileName)
+        if (deleted) {
+            WaveformSidecar.delete(dir, draft.tempFileName)
+            MarkerSidecar.delete(dir, draft.tempFileName)
+        }
         deleted
+    }
+
+    override suspend fun trim(fileName: String, startMs: Long, endMs: Long): TrimResult = withContext(Dispatchers.IO) {
+        if (!isLibraryFileName(fileName)) return@withContext TrimResult.Invalid(TrimError.NOT_FOUND)
+        val source = File(dir, fileName)
+        if (!source.isFile) return@withContext TrimResult.Invalid(TrimError.NOT_FOUND)
+        if (!fileName.lowercase().endsWith(RecordingNaming.EXTENSION)) {
+            return@withContext TrimResult.Invalid(TrimError.UNSUPPORTED_FORMAT)
+        }
+        val cutter = trimmer ?: return@withContext TrimResult.Failed
+        val duration = runCatching { durationProbe(source) }.getOrDefault(0L).coerceAtLeast(0L)
+        if (duration <= 0L) return@withContext TrimResult.Failed
+        val selection = TrimMath.normalize(startMs, endMs, duration)
+        if (!TrimMath.isTrimmable(selection.startMs, selection.endMs, duration)) {
+            return@withContext TrimResult.Invalid(TrimError.TOO_SHORT)
+        }
+        val base = RecordingNaming.titleFor(fileName)
+        val title = RecordingNaming.trimTitle(base, trimSuffix, existingTitles())
+        val target = File(dir, RecordingNaming.fileNameFor(title, RecordingNaming.EXTENSION))
+        if (target.exists()) return@withContext TrimResult.Failed
+        val temp = File(dir, "${target.name}$TEMP_SUFFIX")
+        val ok = try {
+            cutter.trim(source, selection.startMs, selection.endMs, temp) && temp.length() > 0L
+        } catch (_: Throwable) {
+            false
+        }
+        if (!ok || target.exists() || !temp.renameTo(target)) {
+            temp.delete()
+            return@withContext TrimResult.Failed
+        }
+        val levels = WaveformSidecar.read(dir, fileName)
+        if (!levels.isNullOrEmpty()) {
+            val sliced = Waveform.sliceRange(levels, selection.startMs, selection.endMs, duration)
+            if (sliced.isNotEmpty()) WaveformSidecar.write(dir, target.name, sliced)
+        }
+        val markers = RecordingMarkers.within(MarkerSidecar.read(dir, fileName), selection.startMs, selection.endMs)
+        if (markers.isNotEmpty()) MarkerSidecar.write(dir, target.name, markers)
+        TrimResult.Success(toRecording(target))
     }
 
     /** Guards delete against foreign files, temp files and path traversal outside [dir]. */
@@ -150,7 +207,7 @@ class FileRecordingStore(
             displayName = displayName,
             timestampMillis = timestampMillis,
             prefix = importPrefix,
-            existingTitles = existingTitles(),
+            existingTitles = existingTitles(includeDrafts = false),
         )
         val target = File(dir, RecordingNaming.fileNameFor(title, extension))
         if (target.exists()) return@withContext null
@@ -178,15 +235,27 @@ class FileRecordingStore(
         dir.listFiles { file -> file.isFile && RecordingNaming.isAudioFile(file.name) }
             ?.toList()
 
-    /** Titles in use, including targets of leftover drafts so a new recording never clobbers them. */
-    private fun existingTitles(): Set<String> {
+    /**
+     * Titles in use, including targets of leftover drafts so a new recording never clobbers them.
+     * [excludeDraftFileName] ignores one draft (used when recovering that draft so it can keep its
+     * original name when no library file claims it); [includeDrafts] = false reserves only library
+     * files, since imports should not be renamed by a stale unfinished draft.
+     */
+    private fun existingTitles(
+        includeDrafts: Boolean = true,
+        excludeDraftFileName: String? = null,
+    ): Set<String> {
         val files = dir.listFiles { file ->
-            file.isFile && (RecordingNaming.isAudioFile(file.name) || isDraftFileName(file.name))
+            file.isFile &&
+                (RecordingNaming.isAudioFile(file.name) || (includeDrafts && isDraftFileName(file.name)))
         } ?: return emptySet()
-        return files.map { file ->
-            val base = if (isDraftFileName(file.name)) file.name.removeSuffix(TEMP_SUFFIX) else file.name
-            RecordingNaming.titleFor(base)
-        }.toSet()
+        return files
+            .filter { it.name != excludeDraftFileName }
+            .map { file ->
+                val base = if (isDraftFileName(file.name)) file.name.removeSuffix(TEMP_SUFFIX) else file.name
+                RecordingNaming.titleFor(base)
+            }
+            .toSet()
     }
 
     private fun toRecording(file: File): Recording {
@@ -203,5 +272,6 @@ class FileRecordingStore(
 
     companion object {
         const val TEMP_SUFFIX = ".part"
+        const val DEFAULT_TRIM_SUFFIX = "剪辑"
     }
 }
