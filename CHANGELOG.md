@@ -12,7 +12,7 @@ The format is based on Keep a Changelog.
 
 - 版本号 `0.0.4` → `0.0.5`（`VERSION_CODE=5`），新增 `fastlane/metadata/android/zh-CN/changelogs/5.txt` 与 `en-US/changelogs/5.txt`，同步更新 `README.md` 与 `TODO.md`。
 - 本版本汇总竞品对标第四轮：录音列表排序、收藏星标与「全部 / 收藏」筛选、「最近删除」回收站三项改动。
-- 验证：待最终构建完成后回填。
+- 验证：2026-12-31 构建校验通过——`:app:testDebugUnitTest` 432 项通过（新增 36 项，0 失败 / 跳过）、`:app:assembleDebug` 成功（debug APK 11,290,166 字节）、`:app:ktlintCheck` 通过，`verifyReleaseMetadata` 输出 `Release metadata OK: 0.0.5 (5), 187 zh/en strings in sync, fastlane metadata for zh-CN/en-US present, CHANGELOG sections present`；按要求本轮未启动模拟器 / 真机，运行期验收项见 `TODO.md` 与 `docs/MANUAL_ACCEPTANCE.md` 第 23–25 节。
 
 ### Added
 
