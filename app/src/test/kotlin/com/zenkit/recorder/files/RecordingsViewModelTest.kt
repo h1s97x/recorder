@@ -2,17 +2,22 @@ package com.zenkit.recorder.files
 
 import android.net.StubUri
 import android.net.Uri
+import com.zenkit.recorder.data.AudioPlayer
 import com.zenkit.recorder.domain.recording.NameError
 import com.zenkit.recorder.domain.recording.Recording
 import com.zenkit.recorder.domain.recording.RecordingDraft
 import com.zenkit.recorder.domain.recording.RecordingRepository
 import com.zenkit.recorder.domain.recording.RenameResult
+import com.zenkit.recorder.domain.recording.Waveform
+import com.zenkit.recorder.domain.recording.WaveformSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import java.io.InputStream
@@ -104,6 +109,82 @@ class RecordingsViewModelTest {
             batchError?.let { throw it }
             batchLists += recordings
             return batchResult
+        }
+    }
+
+    private class FakePlayer : AudioPlayer {
+        override var onCompletion: (() -> Unit)? = null
+        override var onFocusPaused: (() -> Unit)? = null
+        override var onFocusResumed: (() -> Unit)? = null
+        var loadError: Throwable? = null
+        var playResult = true
+        var loadedPath: String? = null
+        var playing = false
+        var position = 0L
+        var duration = 12_000L
+        var currentSpeed = 1f
+        val seekCalls = mutableListOf<Long>()
+        var releaseCount = 0
+
+        override fun load(path: String) {
+            loadError?.let { throw it }
+            loadedPath = path
+        }
+
+        override fun play(): Boolean {
+            if (!playResult) return false
+            playing = true
+            return true
+        }
+
+        override fun pause() {
+            playing = false
+        }
+
+        override fun seekTo(positionMs: Long) {
+            position = positionMs
+            seekCalls += positionMs
+        }
+
+        override fun setSpeed(rate: Float) {
+            currentSpeed = rate
+        }
+
+        override fun currentPositionMs(): Long = position
+
+        override fun durationMs(): Long = duration
+
+        override fun release() {
+            releaseCount++
+            playing = false
+        }
+
+        fun complete() {
+            playing = false
+            onCompletion?.invoke()
+        }
+
+        fun loseFocus() {
+            playing = false
+            onFocusPaused?.invoke()
+        }
+
+        fun regainFocus() {
+            playing = true
+            onFocusResumed?.invoke()
+        }
+    }
+
+    private class FakeWaveformSource(
+        var result: List<Float>? = null,
+        var error: Throwable? = null,
+    ) : WaveformSource {
+        val requested = mutableListOf<String>()
+
+        override suspend fun load(fileName: String): List<Float>? {
+            requested += fileName
+            error?.let { throw it }
+            return result
         }
     }
 
@@ -694,5 +775,287 @@ class RecordingsViewModelTest {
         assertEquals(false, result)
         assertTrue(exporter.exportedSingle.isEmpty())
         assertFalse(viewModel.exporting.value)
+    }
+
+    @Test
+    fun toggleInlinePlayback_startsWithPlaceholderThenLoadsSavedWaveform() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("甲", 100L)))
+        val player = FakePlayer()
+        val source = FakeWaveformSource(result = listOf(0.2f, 0.8f))
+        val viewModel = RecordingsViewModel(repo, player = player, waveformSource = source)
+        val target = repo.items[0]
+
+        viewModel.toggleInlinePlayback(target)
+
+        val started = viewModel.inlinePlayback.value
+        assertEquals("甲.m4a", started.fileName)
+        assertTrue(started.isPlaying)
+        assertFalse(started.completed)
+        assertFalse(started.loadFailed)
+        assertEquals("/tmp/甲.m4a", player.loadedPath)
+        assertTrue(player.playing)
+        assertEquals(12_000L, started.durationMs)
+        assertEquals(1f, player.currentSpeed)
+        assertEquals(Waveform.placeholder("甲.m4a"), started.waveform)
+
+        runCurrent()
+
+        assertEquals(listOf("甲.m4a"), source.requested)
+        assertEquals(listOf(0.2f, 0.8f), viewModel.inlinePlayback.value.waveform)
+        viewModel.stopInlinePlayback()
+    }
+
+    @Test
+    fun toggleInlinePlayback_sameRecordingPausesAndResumes() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("甲", 100L)))
+        val player = FakePlayer()
+        val viewModel = RecordingsViewModel(repo, player = player)
+        val target = repo.items[0]
+
+        viewModel.toggleInlinePlayback(target)
+        assertTrue(viewModel.inlinePlayback.value.isPlaying)
+
+        viewModel.toggleInlinePlayback(target)
+        assertFalse(viewModel.inlinePlayback.value.isPlaying)
+        assertFalse(player.playing)
+
+        viewModel.toggleInlinePlayback(target)
+        assertTrue(viewModel.inlinePlayback.value.isPlaying)
+        assertTrue(player.playing)
+        assertTrue(player.seekCalls.isEmpty())
+        viewModel.stopInlinePlayback()
+    }
+
+    @Test
+    fun toggleInlinePlayback_otherRecordingSwitchesAndReleasesPlayer() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("甲", 100L), recording("乙", 200L)))
+        val player = FakePlayer()
+        val viewModel = RecordingsViewModel(repo, player = player)
+
+        viewModel.toggleInlinePlayback(repo.items[0])
+        runCurrent()
+        viewModel.toggleInlinePlayback(repo.items[1])
+
+        val state = viewModel.inlinePlayback.value
+        assertEquals("乙.m4a", state.fileName)
+        assertEquals("/tmp/乙.m4a", player.loadedPath)
+        assertTrue(state.isPlaying)
+        assertEquals(2, player.releaseCount, "previous session is released before loading the next file")
+        viewModel.stopInlinePlayback()
+    }
+
+    @Test
+    fun toggleInlinePlayback_whenCompletedRestartsFromBeginning() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("甲", 100L)))
+        val player = FakePlayer()
+        val viewModel = RecordingsViewModel(repo, player = player)
+        val target = repo.items[0]
+        viewModel.toggleInlinePlayback(target)
+        runCurrent()
+
+        player.complete()
+
+        val completed = viewModel.inlinePlayback.value
+        assertFalse(completed.isPlaying)
+        assertTrue(completed.completed)
+        assertEquals(12_000L, completed.positionMs)
+
+        viewModel.toggleInlinePlayback(target)
+
+        val restarted = viewModel.inlinePlayback.value
+        assertTrue(restarted.isPlaying)
+        assertFalse(restarted.completed)
+        assertEquals(0L, restarted.positionMs)
+        assertEquals(listOf(0L), player.seekCalls)
+        assertEquals("/tmp/甲.m4a", player.loadedPath)
+        viewModel.stopInlinePlayback()
+    }
+
+    @Test
+    fun toggleInlinePlayback_loadFailureMarksFailedAndRetryLoadsAgain() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("甲", 100L)))
+        val player = FakePlayer().apply { loadError = IllegalStateException("bad file") }
+        val viewModel = RecordingsViewModel(repo, player = player)
+        val target = repo.items[0]
+
+        viewModel.toggleInlinePlayback(target)
+
+        val failed = viewModel.inlinePlayback.value
+        assertEquals("甲.m4a", failed.fileName)
+        assertTrue(failed.loadFailed)
+        assertFalse(failed.isPlaying)
+        assertFalse(player.playing)
+
+        player.loadError = null
+        viewModel.toggleInlinePlayback(target)
+
+        val retried = viewModel.inlinePlayback.value
+        assertFalse(retried.loadFailed)
+        assertTrue(retried.isPlaying)
+        assertTrue(player.playing)
+        viewModel.stopInlinePlayback()
+    }
+
+    @Test
+    fun toggleInlinePlayback_playDeniedStaysPausedWithoutFailing() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("甲", 100L)))
+        val player = FakePlayer().apply { playResult = false }
+        val viewModel = RecordingsViewModel(repo, player = player)
+
+        viewModel.toggleInlinePlayback(repo.items[0])
+        runCurrent()
+
+        val state = viewModel.inlinePlayback.value
+        assertEquals("甲.m4a", state.fileName)
+        assertFalse(state.isPlaying)
+        assertFalse(state.loadFailed)
+        assertFalse(player.playing)
+        viewModel.stopInlinePlayback()
+    }
+
+    @Test
+    fun toggleInlinePlayback_focusLossPausesAndRegainResumes() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("甲", 100L)))
+        val player = FakePlayer()
+        val viewModel = RecordingsViewModel(repo, player = player)
+        val target = repo.items[0]
+        viewModel.toggleInlinePlayback(target)
+        runCurrent()
+
+        player.loseFocus()
+        assertFalse(viewModel.inlinePlayback.value.isPlaying)
+
+        player.regainFocus()
+        assertTrue(viewModel.inlinePlayback.value.isPlaying)
+        viewModel.stopInlinePlayback()
+    }
+
+    @Test
+    fun toggleInlinePlayback_withoutPlayerIsNoOp() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("甲", 100L)))
+        val viewModel = RecordingsViewModel(repo)
+
+        viewModel.toggleInlinePlayback(repo.items[0])
+
+        assertEquals(InlinePlaybackState(), viewModel.inlinePlayback.value)
+    }
+
+    @Test
+    fun inlineTicker_updatesPositionWhilePlayingAndClampsToDuration() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("甲", 100L)))
+        val player = FakePlayer().apply { position = 3_500L }
+        val viewModel = RecordingsViewModel(repo, player = player)
+        viewModel.toggleInlinePlayback(repo.items[0])
+        runCurrent()
+
+        advanceTimeBy(RecordingsViewModel.POLL_INTERVAL_MS + 1)
+        runCurrent()
+
+        assertEquals(3_500L, viewModel.inlinePlayback.value.positionMs)
+
+        player.position = 99_999L
+        advanceTimeBy(RecordingsViewModel.POLL_INTERVAL_MS * 2)
+        runCurrent()
+
+        assertEquals(12_000L, viewModel.inlinePlayback.value.positionMs)
+        viewModel.stopInlinePlayback()
+    }
+
+    @Test
+    fun stopInlinePlayback_releasesPlayerAndIsIdempotent() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("甲", 100L)))
+        val player = FakePlayer()
+        val viewModel = RecordingsViewModel(repo, player = player)
+        viewModel.stopInlinePlayback()
+        assertEquals(0, player.releaseCount)
+
+        viewModel.toggleInlinePlayback(repo.items[0])
+        runCurrent()
+        viewModel.stopInlinePlayback()
+
+        assertEquals(InlinePlaybackState(), viewModel.inlinePlayback.value)
+        assertEquals(2, player.releaseCount)
+        assertFalse(player.playing)
+
+        viewModel.stopInlinePlayback()
+        assertEquals(2, player.releaseCount)
+    }
+
+    @Test
+    fun delete_activeRecordingStopsInlinePlayback() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("甲", 100L), recording("乙", 200L)))
+        val player = FakePlayer()
+        val viewModel = RecordingsViewModel(repo, player = player)
+        val target = repo.items[0]
+        viewModel.toggleInlinePlayback(target)
+        runCurrent()
+
+        val deleted = viewModel.delete(target.fileName)
+
+        assertTrue(deleted)
+        assertEquals(InlinePlaybackState(), viewModel.inlinePlayback.value)
+        assertFalse(player.playing)
+        runCurrent()
+        assertEquals(listOf("乙"), viewModel.recordings.value.map { it.title })
+        viewModel.stopInlinePlayback()
+    }
+
+    @Test
+    fun rename_activeRecordingStopsInlinePlayback() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("甲", 100L)))
+        val player = FakePlayer()
+        val viewModel = RecordingsViewModel(repo, player = player)
+        val target = repo.items[0]
+        viewModel.toggleInlinePlayback(target)
+        runCurrent()
+
+        val result = viewModel.rename(target.fileName, "改名")
+
+        assertIs<RenameResult.Success>(result)
+        assertEquals(InlinePlaybackState(), viewModel.inlinePlayback.value)
+        assertFalse(player.playing)
+        runCurrent()
+        viewModel.stopInlinePlayback()
+    }
+
+    @Test
+    fun refresh_stopsInlinePlaybackWhenFileDisappearsButKeepsItWhilePresent() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("甲", 100L)))
+        val player = FakePlayer()
+        val viewModel = RecordingsViewModel(repo, player = player)
+        val target = repo.items[0]
+        viewModel.toggleInlinePlayback(target)
+        runCurrent()
+
+        viewModel.refresh()
+        runCurrent()
+        assertEquals("甲.m4a", viewModel.inlinePlayback.value.fileName)
+        assertTrue(viewModel.inlinePlayback.value.isPlaying)
+
+        repo.items.clear()
+        viewModel.refresh()
+        runCurrent()
+        assertEquals(InlinePlaybackState(), viewModel.inlinePlayback.value)
+        assertFalse(player.playing)
+        viewModel.stopInlinePlayback()
+    }
+
+    @Test
+    fun inlinePlayback_waveformFallsBackToPlaceholderWhenSourceFails() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("甲", 100L)))
+        val throwing = FakeWaveformSource(error = IllegalStateException("io"))
+        val failingModel = RecordingsViewModel(repo, player = FakePlayer(), waveformSource = throwing)
+        failingModel.toggleInlinePlayback(repo.items[0])
+        runCurrent()
+        assertEquals(Waveform.placeholder("甲.m4a"), failingModel.inlinePlayback.value.waveform)
+        assertTrue(failingModel.inlinePlayback.value.isPlaying)
+        failingModel.stopInlinePlayback()
+
+        val empty = FakeWaveformSource(result = emptyList())
+        val emptyModel = RecordingsViewModel(repo, player = FakePlayer(), waveformSource = empty)
+        emptyModel.toggleInlinePlayback(repo.items[0])
+        runCurrent()
+        assertEquals(Waveform.placeholder("甲.m4a"), emptyModel.inlinePlayback.value.waveform)
+        emptyModel.stopInlinePlayback()
     }
 }

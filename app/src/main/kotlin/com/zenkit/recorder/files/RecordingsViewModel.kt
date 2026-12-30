@@ -3,11 +3,17 @@ package com.zenkit.recorder.files
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.zenkit.recorder.data.AudioPlayer
+import com.zenkit.recorder.domain.recording.PlaybackMath
 import com.zenkit.recorder.domain.recording.Recording
 import com.zenkit.recorder.domain.recording.RecordingQuery
 import com.zenkit.recorder.domain.recording.RecordingRepository
 import com.zenkit.recorder.domain.recording.RenameResult
+import com.zenkit.recorder.domain.recording.Waveform
+import com.zenkit.recorder.domain.recording.WaveformSource
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -15,13 +21,31 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-/** Recording library: loading, search, rename, delete, importing and exporting recordings. */
+/** In-list playback state: which recording is active, how far it has played and its waveform. */
+data class InlinePlaybackState(
+    val fileName: String? = null,
+    val isPlaying: Boolean = false,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val completed: Boolean = false,
+    val loadFailed: Boolean = false,
+    val waveform: List<Float> = emptyList(),
+)
+
+/**
+ * Recording library: loading, search, rename, delete, importing, exporting and inline playback
+ * (direct play/pause inside the file list without opening the player screen or another app).
+ */
 class RecordingsViewModel(
     private val repository: RecordingRepository,
     private val importer: AudioImporter? = null,
     private val exporter: RecordingExporter? = null,
+    private val player: AudioPlayer? = null,
+    private val waveformSource: WaveformSource? = null,
 ) : ViewModel() {
 
     private val _recordings = MutableStateFlow<List<Recording>>(emptyList())
@@ -29,11 +53,13 @@ class RecordingsViewModel(
     private val _loaded = MutableStateFlow(false)
     private val _importing = MutableStateFlow(false)
     private val _exporting = MutableStateFlow(false)
+    private val _inlinePlayback = MutableStateFlow(InlinePlaybackState())
 
     val query: StateFlow<String> = _query.asStateFlow()
     val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
     val importing: StateFlow<Boolean> = _importing.asStateFlow()
     val exporting: StateFlow<Boolean> = _exporting.asStateFlow()
+    val inlinePlayback: StateFlow<InlinePlaybackState> = _inlinePlayback.asStateFlow()
 
     val totalCount: StateFlow<Int> = _recordings
         .map { it.size }
@@ -42,6 +68,15 @@ class RecordingsViewModel(
     val recordings: StateFlow<List<Recording>> = combine(_recordings, _query) { list, keyword ->
         RecordingQuery.filter(list, keyword)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private var inlineTickerJob: Job? = null
+    private var inlineWaveformJob: Job? = null
+
+    init {
+        player?.onCompletion = { onInlineCompleted() }
+        player?.onFocusPaused = { onInlineFocusPaused() }
+        player?.onFocusResumed = { onInlineFocusResumed() }
+    }
 
     fun refresh() {
         viewModelScope.launch {
@@ -58,6 +93,11 @@ class RecordingsViewModel(
             throw cancel
         } catch (_: Throwable) {
             // Keep the previous list so the screen stays usable.
+            return
+        }
+        val active = _inlinePlayback.value.fileName
+        if (active != null && _recordings.value.none { it.fileName == active }) {
+            stopInlinePlayback()
         }
     }
 
@@ -89,7 +129,10 @@ class RecordingsViewModel(
         } catch (_: Throwable) {
             return RenameResult.Failed
         }
-        if (result is RenameResult.Success) refresh()
+        if (result is RenameResult.Success) {
+            stopInlineIfActive(fileName)
+            refresh()
+        }
         return result
     }
 
@@ -101,8 +144,142 @@ class RecordingsViewModel(
         } catch (_: Throwable) {
             false
         }
-        if (deleted) refresh()
+        if (deleted) {
+            stopInlineIfActive(fileName)
+            refresh()
+        }
         return deleted
+    }
+
+    /**
+     * Starts, pauses or resumes playback of [recording] directly inside the list. Tapping the same
+     * recording toggles play/pause (and restarts once finished); tapping another switches to it.
+     */
+    fun toggleInlinePlayback(recording: Recording) {
+        val activePlayer = player ?: return
+        val current = _inlinePlayback.value
+        if (current.fileName == recording.fileName && !current.loadFailed) {
+            if (current.isPlaying) {
+                activePlayer.pause()
+                _inlinePlayback.update { it.copy(isPlaying = false) }
+                return
+            }
+            if (current.completed || (current.durationMs > 0L && current.positionMs >= current.durationMs)) {
+                activePlayer.seekTo(0L)
+                _inlinePlayback.update { it.copy(positionMs = 0L, completed = false) }
+            }
+            startInlinePlayback()
+            return
+        }
+        startInlineSession(recording)
+    }
+
+    /** Stops inline playback and releases the player, e.g. when leaving the list or opening the player screen. */
+    fun stopInlinePlayback() {
+        inlineTickerJob?.cancel()
+        inlineTickerJob = null
+        inlineWaveformJob?.cancel()
+        inlineWaveformJob = null
+        if (_inlinePlayback.value.fileName != null) {
+            runCatching { player?.release() }
+            _inlinePlayback.value = InlinePlaybackState()
+        }
+    }
+
+    private fun stopInlineIfActive(fileName: String) {
+        if (_inlinePlayback.value.fileName == fileName) stopInlinePlayback()
+    }
+
+    private fun startInlineSession(recording: Recording) {
+        val activePlayer = player ?: return
+        inlineTickerJob?.cancel()
+        inlineTickerJob = null
+        inlineWaveformJob?.cancel()
+        inlineWaveformJob = null
+        runCatching { activePlayer.release() }
+        _inlinePlayback.value = InlinePlaybackState(
+            fileName = recording.fileName,
+            durationMs = recording.durationMs.coerceAtLeast(0L),
+            waveform = Waveform.placeholder(recording.fileName),
+        )
+        try {
+            activePlayer.load(recording.filePath)
+        } catch (_: Throwable) {
+            _inlinePlayback.update { it.copy(loadFailed = true) }
+            return
+        }
+        val playerDuration = runCatching { activePlayer.durationMs() }.getOrDefault(0L)
+        val duration = if (playerDuration > 0L) playerDuration else recording.durationMs.coerceAtLeast(0L)
+        runCatching { activePlayer.setSpeed(1f) }
+        _inlinePlayback.update { it.copy(durationMs = duration) }
+        loadInlineWaveform(recording.fileName)
+        startInlinePlayback()
+        startInlineTicker()
+    }
+
+    private fun startInlinePlayback() {
+        val activePlayer = player ?: return
+        val started = try {
+            activePlayer.play()
+        } catch (_: Throwable) {
+            false
+        }
+        if (!started) {
+            _inlinePlayback.update { it.copy(isPlaying = false) }
+            return
+        }
+        _inlinePlayback.update { it.copy(isPlaying = true, completed = false) }
+    }
+
+    private fun startInlineTicker() {
+        inlineTickerJob?.cancel()
+        inlineTickerJob = viewModelScope.launch {
+            while (isActive) {
+                delay(POLL_INTERVAL_MS)
+                val current = _inlinePlayback.value
+                val activePlayer = player
+                if (activePlayer != null && current.fileName != null && current.isPlaying) {
+                    val position = PlaybackMath.clampPosition(activePlayer.currentPositionMs(), current.durationMs)
+                    _inlinePlayback.update { it.copy(positionMs = position) }
+                }
+            }
+        }
+    }
+
+    /** Replaces the placeholder bars with the persisted recording-time waveform when one exists. */
+    private fun loadInlineWaveform(fileName: String) {
+        inlineWaveformJob?.cancel()
+        inlineWaveformJob = null
+        val source = waveformSource ?: return
+        inlineWaveformJob = viewModelScope.launch {
+            val levels = try {
+                source.load(fileName)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Throwable) {
+                null
+            }
+            val current = _inlinePlayback.value
+            if (!levels.isNullOrEmpty() && current.fileName == fileName) {
+                _inlinePlayback.update { it.copy(waveform = levels) }
+            }
+        }
+    }
+
+    private fun onInlineCompleted() {
+        _inlinePlayback.update {
+            if (it.fileName == null) it else it.copy(isPlaying = false, positionMs = it.durationMs, completed = true)
+        }
+    }
+
+    private fun onInlineFocusPaused() {
+        _inlinePlayback.update { if (it.isPlaying) it.copy(isPlaying = false) else it }
+    }
+
+    private fun onInlineFocusResumed() {
+        _inlinePlayback.update {
+            if (it.fileName != null && !it.loadFailed && !it.completed) it.copy(isPlaying = true) else it
+        }
     }
 
     /** Imports the picked document; [onResult] runs on the main thread with whether it succeeded. */
@@ -194,5 +371,14 @@ class RecordingsViewModel(
             }
             onResult(count)
         }
+    }
+
+    override fun onCleared() {
+        stopInlinePlayback()
+        super.onCleared()
+    }
+
+    companion object {
+        const val POLL_INTERVAL_MS = 100L
     }
 }

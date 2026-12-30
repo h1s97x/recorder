@@ -75,6 +75,8 @@ fun RecorderApp(
                     container.repository,
                     AndroidAudioImporter(context.applicationContext, container.repository),
                     AndroidRecordingExporter(context.applicationContext),
+                    AndroidAudioPlayer(context.applicationContext),
+                    container.waveformSource,
                 )
             }
         },
@@ -86,6 +88,7 @@ fun RecorderApp(
                     container.repository,
                     AndroidAudioPlayer(context.applicationContext),
                     speedStore = container.playbackSpeedStore,
+                    waveformSource = container.waveformSource,
                 )
             }
         },
@@ -175,7 +178,10 @@ fun RecorderApp(
                             )
                             RecorderTab.FILES -> RecordingsScreen(
                                 viewModel = recordingsViewModel,
-                                onOpenPlayer = { recording -> playerViewModel.open(recording) },
+                                onOpenPlayer = { recording ->
+                                    recordingsViewModel.stopInlinePlayback()
+                                    playerViewModel.open(recording)
+                                },
                                 onMessage = showMessage,
                                 onMessageText = showText,
                             )

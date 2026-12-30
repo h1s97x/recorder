@@ -68,6 +68,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,9 +79,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.zenkit.recorder.R
+import com.zenkit.recorder.domain.recording.PlaybackMath
 import com.zenkit.recorder.domain.recording.Recording
 import com.zenkit.recorder.domain.recording.RecordingFormatter
 import com.zenkit.recorder.ui.DeleteRecordingDialog
+import com.zenkit.recorder.ui.PlaybackWaveform
 import com.zenkit.recorder.ui.RecorderIcon
 import com.zenkit.recorder.ui.RecorderIconButton
 import com.zenkit.recorder.ui.RecorderIconImage
@@ -110,6 +114,7 @@ fun RecordingsScreen(
     val loaded by viewModel.loaded.collectAsState()
     val importing by viewModel.importing.collectAsState()
     val exporting by viewModel.exporting.collectAsState()
+    val inlinePlayback by viewModel.inlinePlayback.collectAsState()
     // Dialog / export targets are stored by file name so they survive rotation and process recreation.
     var renameTargetName by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteTargetName by rememberSaveable { mutableStateOf<String?>(null) }
@@ -147,10 +152,17 @@ fun RecordingsScreen(
     LaunchedEffect(Unit) { viewModel.refresh() }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) viewModel.refresh()
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> viewModel.refresh()
+                Lifecycle.Event.ON_STOP -> viewModel.stopInlinePlayback()
+                else -> Unit
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.stopInlinePlayback()
+        }
     }
 
     Column(
@@ -245,7 +257,12 @@ fun RecordingsScreen(
                         itemsIndexed(recordings, key = { _, recording -> recording.fileName }) { index, recording ->
                             RecordingCard(
                                 recording = recording,
-                                onClick = { onOpenPlayer(recording) },
+                                playback = inlinePlayback.takeIf { it.fileName == recording.fileName },
+                                onTogglePlay = { viewModel.toggleInlinePlayback(recording) },
+                                onClick = {
+                                    viewModel.stopInlinePlayback()
+                                    onOpenPlayer(recording)
+                                },
                                 onRename = { renameTargetName = recording.fileName },
                                 onExport = {
                                     exportTargetName = recording.fileName
@@ -402,6 +419,8 @@ private fun SearchBar(
 @Composable
 private fun RecordingCard(
     recording: Recording,
+    playback: InlinePlaybackState?,
+    onTogglePlay: () -> Unit,
     onClick: () -> Unit,
     onRename: () -> Unit,
     onExport: () -> Unit,
@@ -416,6 +435,20 @@ private fun RecordingCard(
     var menuOpen by remember { mutableStateOf(false) }
     val errorColor = scheme.error
     val openPlayerLabel = stringResource(R.string.files_open_player)
+    val isActive = playback != null
+    val isPlaying = playback?.isPlaying == true
+    val playLabel = stringResource(
+        when {
+            isPlaying -> R.string.files_action_pause_playback
+            playback?.completed == true -> R.string.files_action_replay_playback
+            else -> R.string.files_action_play
+        },
+    )
+    val playIcon = when {
+        isPlaying -> RecorderIcon.PAUSE
+        playback?.completed == true -> RecorderIcon.REPLAY
+        else -> RecorderIcon.PLAY
+    }
 
     // Staggered entrance: first eight rows cascade 42ms apart, the rest join in together.
     // Keyed on the file only so filtering in the search box never replays the entrance.
@@ -456,20 +489,29 @@ private fun RecordingCard(
                         onClick()
                     },
                 )
-                .padding(start = 14.dp, top = 14.dp, bottom = 14.dp, end = 6.dp),
+                .padding(start = 14.dp, top = 14.dp, bottom = if (isActive) 8.dp else 14.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
-                    .size(46.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .background(scheme.primaryContainer),
+                    .background(if (isActive) scheme.primary else scheme.primaryContainer)
+                    .semantics { contentDescription = playLabel }
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = playLabel,
+                        onClick = {
+                            haptics.tick()
+                            onTogglePlay()
+                        },
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 RecorderIconImage(
-                    icon = RecorderIcon.PLAY,
+                    icon = playIcon,
                     modifier = Modifier.size(20.dp),
-                    tint = scheme.primary,
+                    tint = if (isActive) scheme.onPrimary else scheme.primary,
                 )
             }
             Spacer(Modifier.width(14.dp))
@@ -590,6 +632,57 @@ private fun RecordingCard(
                     )
                 }
             }
+        }
+        if (playback != null) {
+            InlinePlaybackPanel(
+                playback = playback,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 16.dp, bottom = 14.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun InlinePlaybackPanel(
+    playback: InlinePlaybackState,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    if (playback.loadFailed) {
+        Text(
+            text = stringResource(R.string.player_load_failed),
+            modifier = modifier,
+            style = MaterialTheme.typography.bodySmall,
+            color = scheme.error,
+        )
+        return
+    }
+    Column(modifier = modifier) {
+        PlaybackWaveform(
+            levels = playback.waveform,
+            progress = PlaybackMath.progress(playback.positionMs, playback.durationMs),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(28.dp),
+            contentDescription = stringResource(R.string.files_action_waveform),
+        )
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = RecordingFormatter.formatDuration(playback.positionMs),
+                style = TabularNumbers.copy(fontSize = 12.sp),
+                color = if (playback.isPlaying) scheme.primary else mutedContentColor(),
+            )
+            Text(
+                text = RecordingFormatter.formatDuration(playback.durationMs),
+                style = TabularNumbers.copy(fontSize = 12.sp),
+                color = mutedContentColor(),
+            )
         }
     }
 }
