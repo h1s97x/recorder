@@ -164,6 +164,14 @@
 - [x] 单测补齐 18 项（378 → 396）：设置模型与持久化、设置 ViewModel、WAV 头与解析（额外块 / 奇数对齐 / 流式长度 / 非法文件）、WAV 切片（头与区间 / 立体声帧对齐与钳制 / 非法输入）、按扩展名创建草稿、WAV 裁剪端到端
 - [ ] 真机 / 模拟器验证：设置页格式与采样率持久化、WAV 录音与播放、48 kHz M4A 录音、WAV 裁剪输出与不支持格式提示（见 `TODO.md` 尚未覆盖清单与 `docs/MANUAL_ACCEPTANCE.md` 第 21–22 节）
 
+## P5.15 — 列表排序、收藏筛选与最近删除（[Unreleased]，0.0.5）
+
+- [x] 录音列表排序：`RecordingSort`（NEWEST / OLDEST / TITLE / DURATION / SIZE）与 `RecordingSortStore` / `SharedPrefsRecordingSortStore` 持久化；`RecordingQuery.sort` 按所选顺序排列（时长 / 大小从大到小，名称不区分大小写，并列时按创建时间），搜索、收藏筛选与全选共用同一结果；工具栏排序胶囊 + 下拉菜单（当前项打勾）与 `RecorderIcon.SORT`
+- [x] 收藏星标与筛选：`FavoriteStore` / `SharedPrefsFavoriteStore` 按文件名保存收藏集合；卡片更多菜单「收藏 / 取消收藏」、已收藏标题前星标；工具栏「全部 / 收藏」筛选胶囊（`LibraryFilter`），可与搜索、排序叠加，收藏空状态引导，全选遵循当前筛选；重命名自动跟随、删除自动清理、刷新剔除失效文件、存储异常降级为空
+- [x] 最近删除（回收站）：`TrashedRecording` 与 `RecordingRepository` 新增 `loadTrash` / `restoreFromTrash` / `deleteFromTrash` / `emptyTrash` / `purgeTrash` 默认实现（保留 30 天）；`FileRecordingStore` 删除改为软删除到 `.trash` 子目录（音频与 `.wave` / `.marks` 伴随文件一起移动，`.deleted` 元信息记录原创建时间与原文件名）；恢复优先还原原文件名与创建时间、重名加后缀；`reloadTrash` 时调 `purgeTrash` 清理超期条目；工具栏「最近删除 (N)」入口与 `TrashDialog` 弹层（删除时间 / 时长 / 大小、恢复、彻底删除、清空全部，内联二次确认）
+- [x] 单测补齐 36 项（396 → 432）：排序（`RecordingQueryTest` 5 + `RecordingsViewModelTest` 4）、收藏（`RecordingsViewModelTest` 8）、回收站（`FileRecordingStoreTest` 11 + `RecordingsViewModelTest` 8）
+- [ ] 真机 / 模拟器验证：排序切换与持久化、收藏与筛选联动、最近删除弹层恢复 / 彻底删除 / 清空与 30 天清理（见 `TODO.md` 尚未覆盖清单与 `docs/MANUAL_ACCEPTANCE.md` 第 23–25 节）
+
 ## P5 — Release
 
 - [x] JVM 单元测试全部通过（93 项：领域层 56、`FileRecordingStore` 13、`RecordingsViewModel` 6、`PlayerViewModel` 18）
