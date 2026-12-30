@@ -117,6 +117,16 @@
 - [x] 第五轮单测：`:app:testDebugUnitTest`（223 项通过，新增 2 项：时长探测与导入流复制不在调用线程执行）与 `:app:assembleDebug` 通过；`verifyReleaseMetadata` 通过
 - [x] 第六轮单测：`:app:testDebugUnitTest`（236 项通过，新增 13 项：`RecordingsViewModel` 导入 / 导出公共入口契约——缺省协作者、导入 / 导出异常回退、`exportAllTo` 仓库回退与复用已加载列表、`exportAudioByName` 按名解析被搜索隐藏或缺失的记录）与 `:app:assembleDebug` 通过；`verifyReleaseMetadata` 通过
 
+## P5.10 — 列表内直接播放与波形回放（[Unreleased]，纯代码功能）
+
+- [x] 列表内直接播放：`RecordingsViewModel` 新增 `InlinePlaybackState`（文件名 / `isPlaying` / `positionMs` / `durationMs` / `completed` / `loadFailed` / `waveform`）、`toggleInlinePlayback` 与 `stopInlinePlayback`，持有独立 `AudioPlayer` 实例并接入 `onCompletion` / `onFocusPaused` / `onFocusResumed`；同条播放 / 暂停 / 续播、播完重播回到 0、切换录音释放旧播放器并重新加载、加载失败可重试、播放被拒保持暂停、100ms 轮询更新进度并夹紧时长；重命名 / 删除 / 刷新后文件消失 / `onCleared` 自动停止释放
+- [x] 列表卡片入口：`RecordingsScreen` 录音卡片新增 48dp 圆形播放按钮（播放 / 暂停 / 重播图标与 `content-desc`），播放中在卡片内展开 `InlinePlaybackPanel`（`PlaybackWaveform` + 已播 / 总时长 + 加载失败提示）；点击卡片进入全屏播放页、切后台（`ON_STOP`）、离开页面自动停止；`RecorderApp` 为文件页与播放页分别注入独立 `AndroidAudioPlayer` 实例；zh/en 新增 4 条文案（97 条同步）
+- [x] 录制波形持久化：`Waveform` 新增 `downsample` / `encode` / `decode` / `placeholder`；`WaveformSidecar` 以 `.wave.part` 临时文件原子写入 `<音频>.wave`（千分比整数，64 格），`RecordingService` 录制中累计每 80ms 归一化振幅并在停止保存 / 录制中销毁时降采样写入，`FileRecordingStore.rename` / `delete` 同步移动 / 删除 `.wave`；`.wave` 不进入音频库
+- [x] 波形回放显示：新增 `WaveformSource` / `FileWaveformSource`（IO 线程读取）与 `ui/PlaybackWaveform`（64 格、已播主色 / 未播次要色高亮、弹簧高度与颜色动画、读屏描述）；`PlayerViewModel` 打开录音先显示 `Waveform.placeholder` 占位、异步加载真实波形替换（无波形 / 异常 / 空结果 / 无来源保留占位，切换录音或关闭后丢弃迟到结果）；`PlayerScreen` 进度条上方与列表 `InlinePlaybackPanel` 接入
+- [x] 按要求本轮不做剪辑 / 裁剪
+- [x] `:app:testDebugUnitTest`（278 项通过，新增 42 项，0 失败 / 跳过）、`:app:assembleDebug`、`:app:ktlintCheck` 通过；`verifyReleaseMetadata` 输出 `Release metadata OK: 0.0.1 (1), 97 zh/en strings in sync, fastlane metadata for zh-CN/en-US present, CHANGELOG sections present`；debug APK 11,533,057 字节
+- [ ] 真机 / 模拟器验证：卡片内播放 / 暂停 / 重播 / 切换的实际听感与进度刷新、切后台与进播放页自动停止、焦点被来电抢占与恢复、新录录音的真实波形与导入音频示意波形外观、重命名 / 删除后 `.wave` 同步（见 `TODO.md` 尚未覆盖清单）
+
 ## P5 — Release
 
 - [x] JVM 单元测试全部通过（93 项：领域层 56、`FileRecordingStore` 13、`RecordingsViewModel` 6、`PlayerViewModel` 18）
