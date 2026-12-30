@@ -36,7 +36,12 @@ object RecordingNotifier {
         manager.createNotificationChannel(channel)
     }
 
-    fun build(context: Context, status: RecorderStatus, elapsedMs: Long): Notification {
+    fun build(
+        context: Context,
+        status: RecorderStatus,
+        elapsedMs: Long,
+        pausedByFocusLoss: Boolean = false,
+    ): Notification {
         ensureChannel(context)
         val recording = status == RecorderStatus.RECORDING
 
@@ -67,10 +72,11 @@ object RecordingNotifier {
         val title = context.getString(
             if (recording) R.string.notification_recording else R.string.notification_paused,
         )
-        val text = context.getString(
-            R.string.notification_text,
-            RecordingFormatter.formatDuration(elapsedMs),
-        )
+        val text = if (!recording && pausedByFocusLoss) {
+            context.getString(R.string.notification_text_focus_paused)
+        } else {
+            context.getString(R.string.notification_text, RecordingFormatter.formatDuration(elapsedMs))
+        }
         val toggleLabel = context.getString(
             if (recording) R.string.notification_action_pause else R.string.notification_action_resume,
         )
@@ -91,9 +97,14 @@ object RecordingNotifier {
             .build()
     }
 
-    fun update(context: Context, status: RecorderStatus, elapsedMs: Long) {
+    fun update(
+        context: Context,
+        status: RecorderStatus,
+        elapsedMs: Long,
+        pausedByFocusLoss: Boolean = false,
+    ) {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
-        runCatching { manager.notify(NOTIFICATION_ID, build(context, status, elapsedMs)) }
+        runCatching { manager.notify(NOTIFICATION_ID, build(context, status, elapsedMs, pausedByFocusLoss)) }
     }
 }

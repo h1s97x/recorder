@@ -51,6 +51,7 @@ class RecordingService : Service() {
     private var tickerJob: Job? = null
     private var lastNotifiedSecond = -1L
     private var lastNotifiedStatus: RecorderStatus? = null
+    private var pausedByFocusLoss = false
     private var finishing = false
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -116,6 +117,7 @@ class RecordingService : Service() {
         recordedWaveform.clear()
         lastNotifiedSecond = -1L
         lastNotifiedStatus = null
+        pausedByFocusLoss = false
         acquireWakeLock()
         requestAudioFocus()
         RecorderController.reset()
@@ -143,23 +145,26 @@ class RecordingService : Service() {
                 if (second != lastNotifiedSecond || status != lastNotifiedStatus) {
                     lastNotifiedSecond = second
                     lastNotifiedStatus = status
-                    RecordingNotifier.update(this@RecordingService, status, elapsed)
+                    RecordingNotifier.update(this@RecordingService, status, elapsed, pausedByFocusLoss)
                 }
                 delay(SAMPLE_INTERVAL_MS)
             }
         }
     }
 
-    private fun pauseRecording() {
+    private fun pauseRecording(byFocusLoss: Boolean = false) {
         if (clockState.status != RecorderStatus.RECORDING) {
             if (!RecordingClock.isActive(clockState)) stopSelf()
             return
         }
         runCatching { engine?.pause() }
         abandonAudioFocus()
+        pausedByFocusLoss = byFocusLoss
         clockState = RecordingClock.pause(clockState, SystemClock.elapsedRealtime())
         val elapsed = RecordingClock.elapsed(clockState, SystemClock.elapsedRealtime())
-        RecorderController.update { it.copy(status = RecorderStatus.PAUSED, elapsedMs = elapsed) }
+        RecorderController.update {
+            it.copy(status = RecorderStatus.PAUSED, elapsedMs = elapsed, pausedByFocusLoss = pausedByFocusLoss)
+        }
         pushNotification(RecorderStatus.PAUSED, elapsed, force = true)
     }
 
@@ -169,10 +174,13 @@ class RecordingService : Service() {
             return
         }
         runCatching { engine?.resume() }
+        pausedByFocusLoss = false
         requestAudioFocus()
         clockState = RecordingClock.resume(clockState, SystemClock.elapsedRealtime())
         val elapsed = RecordingClock.elapsed(clockState, SystemClock.elapsedRealtime())
-        RecorderController.update { it.copy(status = RecorderStatus.RECORDING, elapsedMs = elapsed) }
+        RecorderController.update {
+            it.copy(status = RecorderStatus.RECORDING, elapsedMs = elapsed, pausedByFocusLoss = false)
+        }
         pushNotification(RecorderStatus.RECORDING, elapsed, force = true)
     }
 
@@ -243,6 +251,7 @@ class RecordingService : Service() {
 
         abandonAudioFocus()
         releaseWakeLock()
+        pausedByFocusLoss = false
         waveform = emptyList()
         recordedWaveform.clear()
         RecorderController.update {
@@ -252,6 +261,7 @@ class RecordingService : Service() {
                 waveform = emptyList(),
                 savedTitle = savedTitle,
                 error = error,
+                pausedByFocusLoss = false,
             )
         }
         stopForegroundCompat()
@@ -314,7 +324,7 @@ class RecordingService : Service() {
         if (!force && second == lastNotifiedSecond && status == lastNotifiedStatus) return
         lastNotifiedSecond = second
         lastNotifiedStatus = status
-        RecordingNotifier.update(this, status, elapsedMs)
+        RecordingNotifier.update(this, status, elapsedMs, pausedByFocusLoss)
     }
 
     private fun acquireWakeLock() {
@@ -337,9 +347,10 @@ class RecordingService : Service() {
     private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
         when (change) {
             // Another app (e.g. an incoming call or music playback) took over: pause and yield.
+            // Focus is abandoned, so the user resumes manually once the interruption ends.
             AudioManager.AUDIOFOCUS_LOSS,
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
-            -> if (!finishing && clockState.status == RecorderStatus.RECORDING) pauseRecording()
+            -> if (!finishing && clockState.status == RecorderStatus.RECORDING) pauseRecording(byFocusLoss = true)
         }
     }
 

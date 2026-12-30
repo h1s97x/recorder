@@ -15,6 +15,8 @@ data class RecorderUiState(
     val waveform: List<Float> = emptyList(),
     val savedTitle: String? = null,
     val error: RecorderError? = null,
+    /** True while paused because another app took audio focus; shows a prompt until the user resumes. */
+    val pausedByFocusLoss: Boolean = false,
 )
 
 /**

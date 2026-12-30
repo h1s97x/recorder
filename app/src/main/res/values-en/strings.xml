@@ -15,6 +15,7 @@
     <string name="recorder_hint_idle">Tap the button below to start recording. Recording keeps going with the screen off or in the background.</string>
     <string name="recorder_hint_recording">Recording in progress. It continues in the background or with the screen off.</string>
     <string name="recorder_hint_paused">Recording paused. Tap “Resume” to continue.</string>
+    <string name="recorder_hint_paused_focus">Audio is in use by another app, so recording was paused automatically. Tap “Resume” to continue.</string>
     <string name="recorder_start">Start recording</string>
     <string name="recorder_pause">Pause</string>
     <string name="recorder_resume">Resume</string>
@@ -105,6 +106,7 @@
     <string name="notification_recording">Recording</string>
     <string name="notification_paused">Recording paused</string>
     <string name="notification_text">Recorded %1$s · Tap to return to Recorder</string>
+    <string name="notification_text_focus_paused">Paused automatically (audio in use by another app) · Tap to return to Recorder</string>
     <string name="notification_action_pause">Pause</string>
     <string name="notification_action_resume">Resume</string>
     <string name="notification_action_stop">Stop and save</string>

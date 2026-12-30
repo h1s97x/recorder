@@ -198,13 +198,17 @@ fun RecorderScreen(
                     label = "statusHint",
                 ) { target ->
                     Text(
-                        text = stringResource(statusHintRes(target)),
+                        text = stringResource(statusHintRes(target, state.pausedByFocusLoss)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 2.dp),
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = mutedContentColor(),
+                        color = if (target == RecorderStatus.PAUSED && state.pausedByFocusLoss) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            mutedContentColor()
+                        },
                     )
                 }
                 Spacer(Modifier.height(16.dp))
@@ -237,10 +241,11 @@ fun RecorderScreen(
     }
 }
 
-private fun statusHintRes(status: RecorderStatus): Int = when (status) {
+private fun statusHintRes(status: RecorderStatus, pausedByFocusLoss: Boolean): Int = when (status) {
     RecorderStatus.IDLE -> R.string.recorder_hint_idle
     RecorderStatus.RECORDING -> R.string.recorder_hint_recording
-    RecorderStatus.PAUSED -> R.string.recorder_hint_paused
+    RecorderStatus.PAUSED ->
+        if (pausedByFocusLoss) R.string.recorder_hint_paused_focus else R.string.recorder_hint_paused
 }
 
 @Composable

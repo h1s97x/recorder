@@ -5,7 +5,9 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class RecorderControllerTest {
 
@@ -91,5 +93,29 @@ class RecorderControllerTest {
         RecorderController.consumeError()
 
         assertEquals(clean, RecorderController.state.value)
+    }
+
+    @Test
+    fun focusPauseFlag_survivesTickerUpdatesUntilResumedOrReset() {
+        RecorderController.update {
+            it.copy(status = RecorderStatus.PAUSED, elapsedMs = 3_000L, pausedByFocusLoss = true)
+        }
+        // The service ticker keeps updating status/elapsed/waveform while paused.
+        RecorderController.update {
+            it.copy(status = RecorderStatus.PAUSED, elapsedMs = 3_100L, waveform = listOf(0.4f))
+        }
+
+        val paused = RecorderController.state.value
+        assertEquals(RecorderStatus.PAUSED, paused.status)
+        assertTrue(paused.pausedByFocusLoss)
+
+        RecorderController.update {
+            it.copy(status = RecorderStatus.RECORDING, elapsedMs = 3_100L, pausedByFocusLoss = false)
+        }
+        assertFalse(RecorderController.state.value.pausedByFocusLoss)
+
+        RecorderController.update { it.copy(pausedByFocusLoss = true) }
+        RecorderController.reset()
+        assertFalse(RecorderController.state.value.pausedByFocusLoss)
     }
 }
