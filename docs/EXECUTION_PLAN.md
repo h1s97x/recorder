@@ -146,7 +146,15 @@
 - [x] 草稿标题占用修复与 `Waveform.sliceRange` 结束下标 `ceil` 取整
 - [x] `:app:testDebugUnitTest`（355 项通过，新增 70 项，0 失败 / 跳过）、`:app:assembleDebug`、`:app:ktlintCheck` 通过（版本号 0.0.1 → 0.0.2，单独原子提交）
 - [ ] 真机 / 模拟器验证：焦点丢失自动暂停提示、未完成录音恢复 / 清理弹层、录制中标记与播放页跳转、裁剪选区与输出文件、剩余存储提示与低空间警示（见 `TODO.md` 尚未覆盖清单与 `docs/MANUAL_ACCEPTANCE.md` 第 13–17 节）
-- [ ] 本轮 P1 余项未做：独立设置页（时长 / 格式设置）、播放页波形横向滚动
+- [x] 本轮 P1 余项在第十轮完成：设置页（录音质量 / 单条时长上限）、播放页波形横向滚动（见 P5.13）
+
+## P5.13 — 设置页、播放页波形横向滚动与列表多选（[Unreleased]，0.0.3）
+
+- [x] 设置页：`RecordingQuality`（STANDARD 128kbps / HIGH 192kbps）与 `RecordingDurationLimit`（UNLIMITED / 5 / 10 / 30 / 60 分钟）领域模型，`RecordingSettingsStore` + `SharedPrefsRecordingSettingsStore` 持久化，`SettingsViewModel` 立即保存；`SettingsScreen` 两组单选胶囊与「关于」卡片（版本号、本地存储说明）；底部页签新增「设置」与 `RecorderIcon.SETTINGS`；`AndroidMediaRecorderEngine` 支持传入码率，`RecordingService` 读取设置并在录制达到时长上限时自动结束并保存
+- [x] 播放页波形横向滚动：`PlaybackMath.scrollOffsetForProgress(progress, contentWidth, viewportWidth)` 计算居中滚动位置并夹紧边界 / 非法几何返回 0；`ScrollingPlaybackWaveform`（64 格 × 11dp 内容、横向滚动、自动跟随当前进度、点击跳转、标记刻度随内容滚动、未传 `onSeek` 时只读）；`PlayerScreen` 接入并替换原整段波形；列表卡片内嵌 `PlaybackWaveform` 保持整段展示与点击 / 拖动定位
+- [x] 列表多选与批量删除：`LibrarySelectionState` 与 `startSelection` / `toggleSelection` / `toggleSelectAll` / `exitSelection` / `deleteSelected`（逐条容错、返回删除数、刷新后剔除失效选择、重命名 / 删除同步清理）；标题栏多选操作栏（退出、已选数量、全选 / 取消全选、删除）与普通模式「选择」入口，卡片 `combinedClickable` 长按进入多选、选择圆圈与高亮边框、多选时隐藏播放按钮 / 更多菜单 / 全部导出；`DeleteSelectedDialog` 二次确认并提示删除条数
+- [x] 单测补齐 23 项（355 → 378）：设置模型与持久化回退、设置 ViewModel、滚动位置计算、多选与批量删除行为
+- [ ] 真机 / 模拟器验证：设置页交互与持久化、高音质与时长上限自动保存、波形滚动 / 自动跟随 / 点击跳转手感、多选与批量删除界面流程（见 `TODO.md` 尚未覆盖清单与 `docs/MANUAL_ACCEPTANCE.md` 第 18–20 节）
 
 ## P5 — Release
 
