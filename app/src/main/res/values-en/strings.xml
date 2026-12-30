@@ -58,6 +58,12 @@
     <string name="files_open_player">Open player</string>
     <string name="files_search_hint">Search recordings</string>
     <string name="files_search_clear">Clear search</string>
+    <string name="files_sort_action">Sort order</string>
+    <string name="files_sort_newest">Newest first</string>
+    <string name="files_sort_oldest">Oldest first</string>
+    <string name="files_sort_title">By name</string>
+    <string name="files_sort_duration">By duration</string>
+    <string name="files_sort_size">By size</string>
     <string name="files_empty_title">No recordings yet</string>
     <string name="files_empty_subtitle">Your recordings will appear here.\nTap “Record” at the bottom or the import button at the top right.</string>
     <string name="files_action_import">Import audio</string>

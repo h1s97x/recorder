@@ -83,6 +83,7 @@ fun RecorderApp(
                     AndroidRecordingExporter(context.applicationContext),
                     AndroidAudioPlayer(context.applicationContext),
                     container.waveformSource,
+                    container.recordingSortStore,
                 )
             }
         },

@@ -9,6 +9,8 @@ import com.zenkit.recorder.domain.recording.PlaybackMath
 import com.zenkit.recorder.domain.recording.Recording
 import com.zenkit.recorder.domain.recording.RecordingQuery
 import com.zenkit.recorder.domain.recording.RecordingRepository
+import com.zenkit.recorder.domain.recording.RecordingSort
+import com.zenkit.recorder.domain.recording.RecordingSortStore
 import com.zenkit.recorder.domain.recording.RenameResult
 import com.zenkit.recorder.domain.recording.Waveform
 import com.zenkit.recorder.domain.recording.WaveformSource
@@ -55,10 +57,14 @@ class RecordingsViewModel(
     private val exporter: RecordingExporter? = null,
     private val player: AudioPlayer? = null,
     private val waveformSource: WaveformSource? = null,
+    private val sortStore: RecordingSortStore? = null,
 ) : ViewModel() {
 
     private val _recordings = MutableStateFlow<List<Recording>>(emptyList())
     private val _query = MutableStateFlow("")
+    private val _sort = MutableStateFlow(
+        runCatching { sortStore?.load() }.getOrNull() ?: RecordingSort.NEWEST,
+    )
     private val _loaded = MutableStateFlow(false)
     private val _importing = MutableStateFlow(false)
     private val _exporting = MutableStateFlow(false)
@@ -67,6 +73,7 @@ class RecordingsViewModel(
     private val _selection = MutableStateFlow(LibrarySelectionState())
 
     val query: StateFlow<String> = _query.asStateFlow()
+    val sort: StateFlow<RecordingSort> = _sort.asStateFlow()
     val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
     val importing: StateFlow<Boolean> = _importing.asStateFlow()
     val exporting: StateFlow<Boolean> = _exporting.asStateFlow()
@@ -80,8 +87,8 @@ class RecordingsViewModel(
         .map { it.size }
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
-    val recordings: StateFlow<List<Recording>> = combine(_recordings, _query) { list, keyword ->
-        RecordingQuery.filter(list, keyword)
+    val recordings: StateFlow<List<Recording>> = combine(_recordings, _query, _sort) { list, keyword, sort ->
+        RecordingQuery.filter(list, keyword, sort)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private var inlineTickerJob: Job? = null
@@ -199,6 +206,13 @@ class RecordingsViewModel(
         _query.value = value
     }
 
+    /** Changes the list ordering and remembers it for the next launch. */
+    fun setSort(sort: RecordingSort) {
+        if (_sort.value == sort) return
+        _sort.value = sort
+        runCatching { sortStore?.save(sort) }
+    }
+
     suspend fun rename(fileName: String, newTitle: String): RenameResult {
         val result = try {
             repository.rename(fileName, newTitle)
@@ -256,7 +270,7 @@ class RecordingsViewModel(
     fun toggleSelectAll() {
         val state = _selection.value
         if (!state.active) return
-        val visible = RecordingQuery.filter(_recordings.value, _query.value).map { it.fileName }.toSet()
+        val visible = RecordingQuery.filter(_recordings.value, _query.value, _sort.value).map { it.fileName }.toSet()
         val updated = if (visible.isNotEmpty() && state.selected.containsAll(visible)) {
             state.selected - visible
         } else {

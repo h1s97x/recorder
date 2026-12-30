@@ -85,6 +85,7 @@ import com.zenkit.recorder.R
 import com.zenkit.recorder.domain.recording.PlaybackMath
 import com.zenkit.recorder.domain.recording.Recording
 import com.zenkit.recorder.domain.recording.RecordingFormatter
+import com.zenkit.recorder.domain.recording.RecordingSort
 import com.zenkit.recorder.ui.DeleteRecordingDialog
 import com.zenkit.recorder.ui.DeleteSelectedDialog
 import com.zenkit.recorder.ui.PlaybackWaveform
@@ -114,6 +115,7 @@ fun RecordingsScreen(
     val context = LocalContext.current
     val recordings by viewModel.recordings.collectAsState()
     val query by viewModel.query.collectAsState()
+    val sort by viewModel.sort.collectAsState()
     val total by viewModel.totalCount.collectAsState()
     val loaded by viewModel.loaded.collectAsState()
     val importing by viewModel.importing.collectAsState()
@@ -279,7 +281,9 @@ fun RecordingsScreen(
         }
         Spacer(Modifier.height(16.dp))
         SearchBar(query = query, onQueryChange = viewModel::setQuery)
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(10.dp))
+        RecordingsToolbar(sort = sort, onSortChange = viewModel::setSort)
+        Spacer(Modifier.height(12.dp))
 
         val content = when {
             !loaded && total == 0 -> LibraryContent.LOADING
@@ -420,6 +424,98 @@ private fun CompactActionPill(text: String, onClick: () -> Unit) {
 }
 
 private enum class LibraryContent { LOADING, EMPTY, NO_MATCH, LIST }
+
+@Composable
+private fun RecordingsToolbar(
+    sort: RecordingSort,
+    onSortChange: (RecordingSort) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    var menuOpen by remember { mutableStateOf(false) }
+    val sortLabel = stringResource(R.string.files_sort_action)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box {
+            Surface(
+                shape = RecorderPillShape,
+                color = scheme.surface,
+                contentColor = scheme.onSurface,
+                border = subtleCardBorder(alpha = 0.6f),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .semantics { contentDescription = sortLabel }
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = sortLabel,
+                            onClick = { menuOpen = true },
+                        )
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RecorderIconImage(
+                        icon = RecorderIcon.SORT,
+                        modifier = Modifier.size(16.dp),
+                        tint = scheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(sortLabelRes(sort)),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = scheme.onSurface,
+                        maxLines = 1,
+                    )
+                }
+            }
+            DropdownMenu(
+                expanded = menuOpen,
+                onDismissRequest = { menuOpen = false },
+                shape = RoundedCornerShape(20.dp),
+                containerColor = scheme.surface,
+                tonalElevation = 0.dp,
+                shadowElevation = 10.dp,
+            ) {
+                RecordingSort.entries.forEach { option ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(sortLabelRes(option)),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = scheme.onSurface,
+                            )
+                        },
+                        trailingIcon = if (option == sort) {
+                            {
+                                RecorderIconImage(
+                                    icon = RecorderIcon.CHECK,
+                                    modifier = Modifier.size(18.dp),
+                                    tint = scheme.primary,
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            menuOpen = false
+                            onSortChange(option)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@StringRes
+private fun sortLabelRes(sort: RecordingSort): Int = when (sort) {
+    RecordingSort.NEWEST -> R.string.files_sort_newest
+    RecordingSort.OLDEST -> R.string.files_sort_oldest
+    RecordingSort.TITLE -> R.string.files_sort_title
+    RecordingSort.DURATION -> R.string.files_sort_duration
+    RecordingSort.SIZE -> R.string.files_sort_size
+}
 
 @Composable
 private fun CountPill(count: Int, searching: Boolean) {

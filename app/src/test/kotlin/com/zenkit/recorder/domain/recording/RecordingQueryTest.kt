@@ -6,11 +6,16 @@ import kotlin.test.assertTrue
 
 class RecordingQueryTest {
 
-    private fun recording(title: String, createdAt: Long) = Recording(
+    private fun recording(
+        title: String,
+        createdAt: Long,
+        durationMs: Long = 1_000L,
+        sizeBytes: Long = 2_000L,
+    ) = Recording(
         fileName = "$title.m4a",
         title = title,
-        durationMs = 1_000L,
-        sizeBytes = 2_000L,
+        durationMs = durationMs,
+        sizeBytes = sizeBytes,
         createdAtMillis = createdAt,
         filePath = "/tmp/$title.m4a",
     )
@@ -93,5 +98,58 @@ class RecordingQueryTest {
         val sorted = RecordingQuery.sortByNewest(same)
         assertEquals(listOf("同名", "同名"), sorted.map { it.title })
         assertEquals(2, sorted.size)
+    }
+
+    @Test
+    fun sort_oldestOrdersByCreatedAtAscThenTitleAsc() {
+        val sorted = RecordingQuery.sort(list, RecordingSort.OLDEST)
+        assertEquals(listOf("Morning Meeting", "语音备忘", "周会", "晨会"), sorted.map { it.title })
+    }
+
+    @Test
+    fun sort_titleIsCaseInsensitiveAndBreaksTiesByNewest() {
+        val items = listOf(
+            recording("beta", 100L),
+            recording("Alpha", 200L),
+            recording("alpha 2", 300L),
+            recording("Alpha", 50L),
+        )
+        val sorted = RecordingQuery.sort(items, RecordingSort.TITLE)
+        assertEquals(listOf("Alpha", "Alpha", "alpha 2", "beta"), sorted.map { it.title })
+        assertEquals(listOf(200L, 50L, 300L, 100L), sorted.map { it.createdAtMillis })
+    }
+
+    @Test
+    fun sort_durationAndSizeAreDescendingWithNewestTieBreak() {
+        val items = listOf(
+            recording("短", 300L, durationMs = 1_000L, sizeBytes = 500L),
+            recording("长旧", 100L, durationMs = 9_000L, sizeBytes = 900L),
+            recording("长新", 200L, durationMs = 9_000L, sizeBytes = 900L),
+        )
+        assertEquals(listOf("长新", "长旧", "短"), RecordingQuery.sort(items, RecordingSort.DURATION).map { it.title })
+        assertEquals(listOf("长新", "长旧", "短"), RecordingQuery.sort(items, RecordingSort.SIZE).map { it.title })
+
+        val sizes = listOf(
+            recording("小", 300L, sizeBytes = 100L),
+            recording("大", 100L, sizeBytes = 800L),
+        )
+        assertEquals(listOf("大", "小"), RecordingQuery.sort(sizes, RecordingSort.SIZE).map { it.title })
+    }
+
+    @Test
+    fun filter_withSortKeepsOrderOfChosenSort() {
+        val items = listOf(
+            recording("会一", 100L, durationMs = 1_000L),
+            recording("会二", 300L, durationMs = 9_000L),
+        )
+        assertEquals(listOf("会二", "会一"), RecordingQuery.filter(items, "会", RecordingSort.DURATION).map { it.title })
+        assertEquals(listOf("会一", "会二"), RecordingQuery.filter(items, "会", RecordingSort.OLDEST).map { it.title })
+    }
+
+    @Test
+    fun fromName_fallsBackToNewestForUnknownOrMissingValue() {
+        assertEquals(RecordingSort.TITLE, RecordingSort.fromName("TITLE"))
+        assertEquals(RecordingSort.NEWEST, RecordingSort.fromName(null))
+        assertEquals(RecordingSort.NEWEST, RecordingSort.fromName("UNKNOWN"))
     }
 }

@@ -8,6 +8,8 @@ import com.zenkit.recorder.domain.recording.PendingRecording
 import com.zenkit.recorder.domain.recording.Recording
 import com.zenkit.recorder.domain.recording.RecordingDraft
 import com.zenkit.recorder.domain.recording.RecordingRepository
+import com.zenkit.recorder.domain.recording.RecordingSort
+import com.zenkit.recorder.domain.recording.RecordingSortStore
 import com.zenkit.recorder.domain.recording.RenameResult
 import com.zenkit.recorder.domain.recording.Waveform
 import com.zenkit.recorder.domain.recording.WaveformSource
@@ -1515,5 +1517,79 @@ class RecordingsViewModelTest {
 
         viewModel.exitSelection()
         assertEquals(LibrarySelectionState(), viewModel.selection.value)
+    }
+
+    private class FakeSortStore(var initial: RecordingSort = RecordingSort.NEWEST) : RecordingSortStore {
+        var saved: RecordingSort? = null
+
+        override fun load(): RecordingSort = initial
+
+        override fun save(sort: RecordingSort) {
+            saved = sort
+        }
+    }
+
+    @Test
+    fun setSort_reordersVisibleListAndPersistsChoice() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("乙", 200L), recording("甲", 100L)))
+        val store = FakeSortStore()
+        val viewModel = RecordingsViewModel(repo, sortStore = store)
+        viewModel.refresh()
+        advanceUntilIdle()
+        assertEquals(RecordingSort.NEWEST, viewModel.sort.value)
+        assertEquals(listOf("乙", "甲"), viewModel.recordings.value.map { it.title })
+
+        viewModel.setSort(RecordingSort.OLDEST)
+        advanceUntilIdle()
+
+        assertEquals(RecordingSort.OLDEST, viewModel.sort.value)
+        assertEquals(listOf("甲", "乙"), viewModel.recordings.value.map { it.title })
+        assertEquals(RecordingSort.OLDEST, store.saved)
+    }
+
+    @Test
+    fun sort_restoresPersistedChoiceOnInit() = runTest(dispatcher) {
+        val repo = FakeRepository(listOf(recording("B", 200L), recording("A", 100L)))
+        val viewModel = RecordingsViewModel(repo, sortStore = FakeSortStore(RecordingSort.TITLE))
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertEquals(RecordingSort.TITLE, viewModel.sort.value)
+        assertEquals(listOf("A", "B"), viewModel.recordings.value.map { it.title })
+    }
+
+    @Test
+    fun setSort_sameChoiceDoesNotRewriteStore() = runTest(dispatcher) {
+        val store = FakeSortStore()
+        val viewModel = RecordingsViewModel(FakeRepository(emptyList()), sortStore = store)
+        viewModel.setSort(RecordingSort.NEWEST)
+        assertNull(store.saved)
+        viewModel.setSort(RecordingSort.SIZE)
+        viewModel.setSort(RecordingSort.SIZE)
+        assertEquals(RecordingSort.SIZE, store.saved)
+    }
+
+    @Test
+    fun sort_appliesTogetherWithSearchAndSurvivesRefresh() = runTest(dispatcher) {
+        val repo = FakeRepository(
+            listOf(
+                recording("会议 A", 300L).copy(durationMs = 5_000L),
+                recording("会议 B", 100L).copy(durationMs = 9_000L),
+                recording("备忘", 200L).copy(durationMs = 20_000L),
+            ),
+        )
+        val viewModel = RecordingsViewModel(repo, sortStore = FakeSortStore())
+        viewModel.refresh()
+        advanceUntilIdle()
+        viewModel.setQuery("会议")
+        viewModel.setSort(RecordingSort.DURATION)
+        advanceUntilIdle()
+
+        assertEquals(listOf("会议 B", "会议 A"), viewModel.recordings.value.map { it.title })
+
+        viewModel.refresh()
+        advanceUntilIdle()
+        assertEquals(RecordingSort.DURATION, viewModel.sort.value)
+        assertEquals(listOf("会议 B", "会议 A"), viewModel.recordings.value.map { it.title })
     }
 }
