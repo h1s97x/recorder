@@ -27,7 +27,7 @@
 ## 本地基线（2027-01-01）
 
 - `:app:testDebugUnitTest`：19 个测试类、432 项单元测试全部通过（0 失败 / 0 错误 / 0 跳过）。
-- `:app:assembleDebug`：构建成功，产物 `app/build/outputs/apk/debug/app-debug.apk`。
+- `:app:assembleDebug`：构建成功，产物 `app/build/outputs/apk/debug/app-debug.apk`（0.0.6，11,290,170 字节）。
 - `:app:ktlintCheck`：主源码、单测源码与 Kotlin 脚本均通过，0 项告警。
 - `:app:koverVerifyDebug`：通过行覆盖率不低于 17% 的门槛校验。
 - 本地命令：`./gradlew :app:testDebugUnitTest :app:assembleDebug :app:ktlintCheck :app:koverXmlReportDebug :app:koverVerifyDebug`（本地源码联调追加 `-PzenkitCommonPath=<zenkit-common 目录>`；未运行 `gradlew --stop`）。

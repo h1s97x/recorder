@@ -12,7 +12,7 @@ The format is based on Keep a Changelog.
 
 - 版本号 `0.0.5` → `0.0.6`（`VERSION_CODE=6`），新增 `fastlane/metadata/android/zh-CN/changelogs/6.txt` 与 `en-US/changelogs/6.txt`，同步更新 `README.md` 与 `TODO.md`。
 - 本版本汇总工程化与 CI 铺设：CNB 推送与 PR 流水线均运行 Kover 覆盖率报告与门槛校验、新增 17% 行覆盖率门槛、同步 `README.md` / `docs/ENGINEERING.md`；不改变业务功能，不新增运行时依赖。
-- 验证：待最终构建完成后回填。
+- 验证：2027-01-01 构建校验通过——`:app:testDebugUnitTest` 432 项通过（本轮未新增单测，0 失败 / 跳过）、`:app:assembleDebug` 成功（debug APK 11,290,170 字节）、`:app:ktlintCheck` 通过、`:app:koverXmlReportDebug` 生成报告（行 21.41%，1239 / 5787）、`:app:koverVerifyDebug` 通过 17% 行覆盖率门槛，`verifyReleaseMetadata` 输出 `Release metadata OK: 0.0.6 (6), 187 zh/en strings in sync, fastlane metadata for zh-CN/en-US present, CHANGELOG sections present`；按要求未启动模拟器 / 真机，CNB 服务端流水线未触发（待下一次推送与 PR 时验证）。
 
 ### Added
 
