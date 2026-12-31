@@ -172,6 +172,13 @@
 - [x] 单测补齐 36 项（396 → 432）：排序（`RecordingQueryTest` 5 + `RecordingsViewModelTest` 4）、收藏（`RecordingsViewModelTest` 8）、回收站（`FileRecordingStoreTest` 11 + `RecordingsViewModelTest` 8）
 - [ ] 真机 / 模拟器验证：排序切换与持久化、收藏与筛选联动、最近删除弹层恢复 / 彻底删除 / 清空与 30 天清理（见 `TODO.md` 尚未覆盖清单与 `docs/MANUAL_ACCEPTANCE.md` 第 23–25 节）
 
+## P5.16 — CI 与覆盖率铺设（[Unreleased]，0.0.6）
+
+- [x] CNB 流水线：`main.push` 的 `build-and-test` 增加 `:app:koverXmlReportDebug` 与 `:app:koverVerifyDebug`；新增 `main.pull_request` 的 `pull-request-check`（`ci/android.Dockerfile` + 同样五项任务），不引用密钥、不同步 GitHub；`sync-to-github` 只在 `main.push` 执行；移除两项脚手架校验作业
+- [x] Kover 门槛：measured 行覆盖率 21.41%（1239 / 5787），`app/build.gradle.kts` 配置 `minBound(17)`（留约 4.4 个百分点余量）；插件 0.9.11 已在 `libs.versions.toml` 声明并在根 `build.gradle.kts` `apply false`、`app/build.gradle.kts` 应用
+- [x] 文档：README 新增「CI 与覆盖率」章节；`docs/ENGINEERING.md` 更新至 2027-01-01（CI 作业、19 个测试类 432 项单测、Kover 指标表、各包行覆盖率与未覆盖说明）
+- [ ] CNB 服务端实跑：下一次 push 与 PR 在 Docker 镜像内验证 Kover 报告与门槛生效（本地只执行了相同的 Gradle 命令）
+
 ## P5 — Release
 
 - [x] JVM 单元测试全部通过（93 项：领域层 56、`FileRecordingStore` 13、`RecordingsViewModel` 6、`PlayerViewModel` 18）

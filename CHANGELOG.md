@@ -6,6 +6,15 @@ The format is based on Keep a Changelog.
 
 ## [Unreleased]
 
+### 变更
+
+- 本批为工程化与 CI 铺设：CNB 推送与 PR 流水线均运行 Kover 覆盖率报告与门槛校验、新增 17% 行覆盖率门槛、同步 README / `docs/ENGINEERING.md`；不改变业务功能，不新增运行时依赖。
+
+### Added
+
+- **CI 流水线与覆盖率门禁**：`.cnb.yml` 的 `main.pull_request` 由脚手架校验替换为 `pull-request-check`，使用 `ci/android.Dockerfile` 运行 `:app:testDebugUnitTest`、`:app:assembleDebug`、`:app:ktlintCheck`、`:app:koverXmlReportDebug`、`:app:koverVerifyDebug`，不引用密钥、不同步 GitHub；`main.push` 的 `build-and-test` 同步补齐 Kover 报告与门槛校验，`sync-to-github` 仍只在 `main.push` 执行；两项脚手架校验作业移除。
+- **Kover 行覆盖率门槛**：`app/build.gradle.kts` 为 debug 变体配置验证规则，行覆盖率不得低于 17%（当前基线 21.41%，1239 / 5787 行），低于门槛时 `koverVerifyDebug` 失败。
+
 ## [0.0.5] - 2026-12-31
 
 ### 变更

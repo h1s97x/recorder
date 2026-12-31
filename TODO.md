@@ -123,6 +123,13 @@ ZenKit 录音机（`com.zenkit.recorder`）的完成情况、已知限制与验�
 - [x] zh/en 新增 30 条文案（排序 6、收藏 7、回收站 17，并更新单条 / 批量删除提示说明先进入「最近删除」保留 30 天；187 条键与占位符一致）
 - [ ] 上机实测：排序切换与重启保持、收藏 / 取消收藏与标题星标、全部 / 收藏筛选与搜索排序及全选联动、删除后「最近删除 (N)」入口、弹层恢复 / 彻底删除 / 清空二次确认与结果提示、超过 30 天条目刷新后自动清理（见 `docs/MANUAL_ACCEPTANCE.md` 第 23–25 节）
 
+### 工程化与 CI：PR 流水线与 Kover 覆盖率门槛（[Unreleased]，0.0.6）
+
+- [x] CNB 流水线补齐：`main.push` 的 `build-and-test` 与新增 `main.pull_request` 的 `pull-request-check` 均运行 `:app:testDebugUnitTest`、`:app:assembleDebug`、`:app:ktlintCheck`、`:app:koverXmlReportDebug`、`:app:koverVerifyDebug`；PR 作业不引用密钥、不同步 GitHub，`sync-to-github` 仍只在 `main.push` 执行；两项脚手架校验作业（push / PR）由真实构建作业取代并移除
+- [x] Kover 行覆盖率门槛：`app/build.gradle.kts` 为 debug 变体配置 `minBound(17)`（基线 21.41%，1239 / 5787 行，留约 4.4 个百分点余量），`:app:koverVerifyDebug` 纳入 CI
+- [x] README 新增「CI 与覆盖率」章节，`docs/ENGINEERING.md` 更新至 2027-01-01（CI 作业、19 个测试类 432 项单测基线、Kover 指标表与各包行覆盖率）
+- [ ] 在 CNB 服务端实际触发验证：下一次推送 `main` 的 `build-and-test`（含 Kover 报告与门槛）与 `sync-to-github`，以及向 `main` 提 PR 时的 `pull-request-check`（确认不引用密钥、不同步 GitHub，Docker 镜像内能正常解析并运行 Kover 0.9.11 与覆盖率门槛）
+
 ## 已知限制与降级项
 
 - 列表内直接播放与波形回放已实现（见上），但导入的音频和早期没有 `.wave` 的录音显示示意波形，不是从音频分析得到的真实波形。
@@ -163,6 +170,8 @@ ZenKit 录音机（`com.zenkit.recorder`）的完成情况、已知限制与验�
 - [ ] 录音格式 / 采样率与 WAV 录制、WAV 裁剪的上机实测：设置页选择 WAV 或 48 kHz 并重启后保持、WAV 录音可入库并在列表 / 播放页正常播放且时长正确、48 kHz M4A 新录音采样率变化、导入 PCM WAV 与 WAV 录音裁剪后新文件扩展名 / 时长 / 可播放、导入 MP3 / FLAC 裁剪提示不支持（需设备或模拟器）
 - [x] 录音列表排序、收藏星标与「全部 / 收藏」筛选、最近删除回收站（第十二轮完成）
 - [ ] 列表排序、收藏与最近删除的上机实测：排序胶囊与下拉菜单切换并重启保持、卡片更多菜单收藏 / 取消收藏与标题星标、全部 / 收藏筛选与搜索排序叠加及空状态引导、全选遵循筛选、删除后工具栏出现「最近删除 (N)」、弹层恢复（含重名加后缀）/ 彻底删除 / 清空二次确认与结果提示、超过 30 天条目刷新后自动清理（需设备或模拟器）
+- [x] CI 流水线与 Kover 覆盖率门槛：推送与 PR 双流水线运行单测 / 构建 / ktlint / Kover 报告与 17% 行覆盖率门槛，README 新增「CI 与覆盖率」章节，`docs/ENGINEERING.md` 同步基线（2027-01-01）
+- [ ] CNB 服务端实跑验证：推送 `main` 的 `build-and-test`（含 Kover 报告与门槛）与 `sync-to-github`、向 `main` 提 PR 的 `pull-request-check` 在 CNB 的 Docker 构建镜像内实际跑通（本机只执行过同样的 Gradle 命令，未在 CNB 服务端触发）
 
 ## 验证记录
 
@@ -235,4 +244,5 @@ ZenKit 录音机（`com.zenkit.recorder`）的完成情况、已知限制与验�
 - [ ] 多选与批量删除的运行期表现：标题栏「选择」与长按进入多选、选择圆圈与高亮边框、全选 / 取消全选遵循搜索过滤、批量删除确认弹层与删除条数提示、空选择删除按钮不可用、进入多选自动停止列表内播放、隐藏「更多」菜单与「全部导出」——只有单测与编译覆盖
 - [ ] 录音格式 / 采样率与 WAV 录制、WAV 裁剪的运行期表现：设置页「录音格式」「采样率」选择即时高亮并在重启后保持、WAV 无损录音生成 `.wav` 且列表 / 播放页时长与播放正常、48 kHz M4A 新录音采样率变化、WAV 录音与导入 PCM WAV 可裁剪并输出「原名 (剪辑).wav」（时长 / 大小 / 可播放正确）、导入 MP3 / FLAC 或非 PCM WAV 提示不支持——只有单测与编译覆盖
 - [ ] 列表排序 / 收藏筛选 / 最近删除的运行期表现：排序胶囊与下拉菜单切换后列表顺序正确且重启保持、卡片「更多」菜单收藏 / 取消收藏与标题星标、「全部 / 收藏」筛选与搜索 / 排序叠加、收藏为空时的引导文案、全选遵循筛选、删除后工具栏出现「最近删除 (N)」且弹层列出删除时间 / 时长 / 大小、恢复（重名加后缀）/ 彻底删除 / 清空二次确认与结果提示、超过 30 天条目刷新后自动清理——只有单测与编译覆盖
+- [ ] CNB 服务端流水线实跑：`main.push` 的 `build-and-test`（含 `:app:koverXmlReportDebug` / `:app:koverVerifyDebug`）与 `sync-to-github`、PR 的 `pull-request-check`（确认不引用密钥、不同步 GitHub）——本机只运行过相同的 Gradle 命令且使用 `-PzenkitCommonPath` 本地源码联调，未在 CNB 服务端 Docker 镜像中触发
 - [ ] 真机及国产 ROM 验收（后台限制、Doze）
