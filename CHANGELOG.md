@@ -6,9 +6,13 @@ The format is based on Keep a Changelog.
 
 ## [Unreleased]
 
+## [0.0.6] - 2027-01-01
+
 ### 变更
 
-- 本批为工程化与 CI 铺设：CNB 推送与 PR 流水线均运行 Kover 覆盖率报告与门槛校验、新增 17% 行覆盖率门槛、同步 README / `docs/ENGINEERING.md`；不改变业务功能，不新增运行时依赖。
+- 版本号 `0.0.5` → `0.0.6`（`VERSION_CODE=6`），新增 `fastlane/metadata/android/zh-CN/changelogs/6.txt` 与 `en-US/changelogs/6.txt`，同步更新 `README.md` 与 `TODO.md`。
+- 本版本汇总工程化与 CI 铺设：CNB 推送与 PR 流水线均运行 Kover 覆盖率报告与门槛校验、新增 17% 行覆盖率门槛、同步 `README.md` / `docs/ENGINEERING.md`；不改变业务功能，不新增运行时依赖。
+- 验证：待最终构建完成后回填。
 
 ### Added
 
